@@ -238,3 +238,21 @@ describe('Technik', () => {
     expect(evenness(evaluateRhythm(exp, uneven), uneven)?.rating).toBe('noch ungleichmäßig');
   });
 });
+
+describe('Akkord in beliebiger Lage', () => {
+  it('zählt jede Taste der verlangten Tonklassen', () => {
+    const exp = [0, 4, 7].map((pc) => ({ note: null, pcs: [pc], time: 0 }));
+    const ev = evaluateRhythm(exp, [
+      { note: 52, time: 10 },
+      { note: 55, time: 15 },
+      { note: 60, time: 20 },
+    ]);
+    expect(ev.counts.genau).toBe(3);
+    const wrong = evaluateRhythm(exp, [
+      { note: 53, time: 10 },
+      { note: 55, time: 15 },
+      { note: 60, time: 20 },
+    ]);
+    expect(wrong.counts.genau).toBe(2);
+  });
+});

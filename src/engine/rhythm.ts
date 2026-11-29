@@ -14,6 +14,8 @@ export interface TimedNote {
   dyn?: Dynamic;
   /** Anschlagsart: gebunden oder kurz. */
   art?: 'legato' | 'staccato';
+  /** Jede Taste dieser Tonklassen zählt (Akkordbegleitung in beliebiger Lage). */
+  pcs?: number[];
   /** Notierte Dauer in ms (für Staccato/Legato). */
   durationMs?: number;
 }
@@ -255,6 +257,7 @@ export function evaluateRhythm(
   expected.forEach((e, i) =>
     played.forEach((p, j) => {
       if (e.note !== null && p.note !== e.note) return;
+      if (e.note === null && e.pcs && !e.pcs.includes(p.note % 12)) return;
       const d = Math.abs(p.time - e.time);
       if (d <= win[i]) pairs.push({ i, j, d });
     }),

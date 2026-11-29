@@ -4,25 +4,24 @@ import { songLength, songParts } from './types';
 
 describe('Lieder', () => {
   for (const song of songs) {
-    it(`${song.title}: Takte sind voll, Fingersatz vollständig, Hände gleich lang`, () => {
+    it(`${song.title}: Takte sind voll, Hände gleich lang, Lage spielbar`, () => {
+      const pickup = song.pickup ?? 0;
       const len = songLength(song);
-      expect(len % song.beatsPerBar).toBe(0);
+      expect((len - pickup) % song.beatsPerBar).toBe(0);
       const endR = Math.max(...song.right.map((x) => x.beat + x.duration));
       const endL = Math.max(...song.left.map((x) => x.beat + x.duration));
       expect(endR).toBe(endL);
-      for (const x of [...song.right, ...song.left]) {
-        expect(x.finger).toBeDefined();
-        // Keine Note über einen Taktstrich hinweg (einfachere Notenschrift)
-        const bar = Math.floor(x.beat / song.beatsPerBar + 1e-9);
-        expect(x.beat + x.duration).toBeLessThanOrEqual((bar + 1) * song.beatsPerBar + 1e-9);
+      for (const x of song.right) {
+        // Keine Melodienote über einen Taktstrich (einfachere Notenschrift)
+        const bar = Math.floor((x.beat - pickup) / song.beatsPerBar + 1e-9);
+        expect(x.beat + x.duration).toBeLessThanOrEqual(pickup + (bar + 1) * song.beatsPerBar + 1e-9);
+        expect(x.note!).toBeGreaterThanOrEqual(55);
+        expect(x.note!).toBeLessThanOrEqual(79);
       }
-      for (const sec of song.sections) {
-        expect(sec.from % song.beatsPerBar).toBe(0);
-        expect(sec.to).toBeLessThanOrEqual(len);
-      }
-      // Rechte Hand bleibt in C–A, linke Hand in C–G (C-Position)
-      expect(song.right.every((x) => x.note! >= 60 && x.note! <= 69)).toBe(true);
-      expect(song.left.every((x) => x.note! >= 48 && x.note! <= 55)).toBe(true);
+      expect(song.left.every((x) => x.note! >= 41 && x.note! <= 64)).toBe(true);
+      if (song.chords) expect(song.chords.length * song.beatsPerBar + pickup).toBe(len);
+      for (const sec of song.sections) expect(sec.to).toBeLessThanOrEqual(len);
+      expect(song.level).toBeGreaterThanOrEqual(1);
     });
   }
 

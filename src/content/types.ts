@@ -41,6 +41,8 @@ export interface RhythmNote {
   pedal?: 'wechsel';
   /** Anschlagsart: gebunden (legato) oder kurz (staccato). */
   art?: 'legato' | 'staccato';
+  /** Statt einer festen Taste: jede Taste dieser Tonklassen zählt (z. B. Akkord in beliebiger Lage). */
+  pcs?: number[];
 }
 
 export type Accept = { notes: number[] } | { pitchClasses: number[] } | { any: true };
@@ -243,6 +245,13 @@ export interface Song {
   right: RhythmNote[];
   left: RhythmNote[];
   sections: SongSection[];
+  /** Schwierigkeit 1 (leicht) bis 4. */
+  level?: number;
+  category?: 'Kinderlieder' | 'Weihnachten' | 'Klassik' | 'Feiern' | 'Eigene';
+  key?: KeySig;
+  pickup?: number;
+  /** Akkordsymbole je Takt, z. B. ["C", "G C", "F"] – für Begleitmuster und Begleiten nach Symbolen. */
+  chords?: string[];
 }
 
 export type HandChoice = 'rechts' | 'links' | 'beide';
