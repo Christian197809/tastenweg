@@ -31,12 +31,11 @@ import { fmtPercent } from '../nav';
 type RhythmStepData = Extract<Step, { kind: 'rhythm' }>;
 type Phase = 'bereit' | 'laeuft' | 'auswertung' | 'demo';
 
-const TEMPI = [0.5, 0.75, 1];
 
 interface Props {
   step: RhythmStepData;
   /** Ergebnis eines gewerteten Durchgangs. */
-  onResult: (score: number, notes: number) => void;
+  onResult: (score: number, notes: number, ev: RhythmEvaluation, tempo: number) => void;
   /** Hier hängt die Komponente ihre Reaktion auf Steuertasten ein (true = erledigt). */
   actionRef: { current: ((a: ControlAction) => boolean) | null };
   complete: boolean;
@@ -50,6 +49,8 @@ interface Props {
   extraControls?: JSX.Element;
   /** Startwert fürs Tempo (0,5–1). */
   initialTempo?: number;
+  /** Tempo-Treppe: nach jedem Durchgang ≥ 90 % schneller, < 70 % langsamer (mit Schleife sinnvoll). */
+  tempoRamp?: boolean;
   /** Titel für gespeicherte Aufnahmen. */
   recordingTitle?: string;
   /** Herkunft für gespeicherte Aufnahmen, z. B. „lied:ode:rechts“. */
@@ -66,6 +67,7 @@ export function RhythmStep({
   loop = false,
   extraControls,
   initialTempo = 1,
+  tempoRamp = false,
   recordingTitle,
   recordingSource,
 }: Props) {
@@ -78,7 +80,16 @@ export function RhythmStep({
   loopRef.current = loop;
   const settings = useStore(settingsStore);
   const active = useActiveNotes();
-  const [tempo, setTempo] = useState(initialTempo);
+  const [tempo, setTempoState] = useState(initialTempo);
+  const tempoRef = useRef(initialTempo);
+  const setTempo = (t: number) => {
+    tempoRef.current = t;
+    setTempoState(t);
+  };
+  const rampRef = useRef(tempoRamp);
+  rampRef.current = tempoRamp;
+  const [rampNote, setRampNote] = useState<string | null>(null);
+  const startRef = useRef<(demo: boolean) => Promise<void>>(async () => undefined);
   const [phase, setPhase] = useState<Phase>('bereit');
   const [startAt, setStartAt] = useState<number | null>(null);
   const [evaluation, setEvaluation] = useState<RhythmEvaluation | null>(null);
@@ -142,6 +153,8 @@ export function RhythmStep({
     stop();
     unlockMetronome();
     if (demo) await prepareOutput().catch(() => undefined);
+    // Tempo immer frisch lesen (Tempo-Treppe ändert es zwischen zwei Durchgängen)
+    const beatMs = 60000 / (step.bpm * tempoRef.current);
     const t0 = performance.now() + 350;
     const begin = t0 + countIn * beatMs;
     const delay = clickDelayMs();
@@ -181,11 +194,20 @@ export function RhythmStep({
         });
         setEvaluation(ev);
         setPhase('auswertung');
-        onResult(ev.score, step.notes.length);
+        onResult(ev.score, step.notes.length, ev, tempoRef.current);
+        if (rampRef.current) {
+          const t = tempoRef.current;
+          const next = ev.score >= 0.9 ? Math.min(1, t + 0.1) : ev.score < 0.7 ? Math.max(0.5, t - 0.1) : t;
+          const rounded = Math.round(next * 20) / 20;
+          setTempo(rounded);
+          setRampNote(
+            rounded > t ? `Tempo-Treppe: schneller – jetzt ${Math.round(rounded * 100)} %` : rounded < t ? `Tempo-Treppe: etwas langsamer – jetzt ${Math.round(rounded * 100)} %` : `Tempo-Treppe: bleibt bei ${Math.round(rounded * 100)} %`,
+          );
+        } else setRampNote(null);
         if (loopRef.current) {
           timers.current.push(
             setTimeout(() => {
-              if (loopRef.current && phaseRef.current === 'auswertung') void start(false);
+              if (loopRef.current && phaseRef.current === 'auswertung') void startRef.current(false);
             }, 1800),
           );
         }
@@ -196,6 +218,8 @@ export function RhythmStep({
     setStartAt(begin);
     setPhase(demo ? 'demo' : 'laeuft');
   };
+
+  startRef.current = start;
 
   // Gespielte Noten sammeln und sofort einordnen
   useEffect(
@@ -406,6 +430,7 @@ export function RhythmStep({
             </div>
           </div>
           <div class="t-body">{rhythmTip(evaluation)}</div>
+          {rampNote && <div class="t-micro">{rampNote}</div>}
           {recEvents.current.some((e) => e.type === 'on') && (
             <div class="button-row">
               {listenStart !== null ? (
@@ -448,13 +473,21 @@ export function RhythmStep({
       {extraControls}
       <div class="lesson-controls">
         <div class="button-row">
-          <div class="segmented glass" role="group" aria-label="Tempo">
-            {TEMPI.map((t) => (
-              <button key={t} aria-pressed={tempo === t} disabled={running} onClick={() => setTempo(t)}>
-                {Math.round(t * 100)} %
-              </button>
-            ))}
-          </div>
+          <label class="tempo-control">
+            <span class="t-caption">Tempo</span>
+            <input
+              class="slider tempo-slider"
+              type="range"
+              min={50}
+              max={100}
+              step={5}
+              value={Math.round(tempo * 100)}
+              disabled={running}
+              aria-label="Tempo in Prozent"
+              onInput={(e) => setTempo(Number((e.currentTarget as HTMLInputElement).value) / 100)}
+            />
+            <span class="t-label num tempo-value">{Math.round(tempo * 100)} %</span>
+          </label>
           <span class="t-micro num">{Math.round(bpm)} BPM</span>
           <button class="btn glass" onClick={() => void start(true)} disabled={running}>
             <IconEar /> Vorspielen

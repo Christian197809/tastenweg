@@ -1,6 +1,42 @@
 import { useEffect, useState } from 'preact/hooks';
 
 /**
+ * Hinweis, falls der Browser die Bildschirmsperre nicht verhindern kann
+ * (Ersatzlösung: einmal pro Sitzung erklären, wie man die Sperre abschaltet).
+ */
+export function WakeHint({ show }: { show: boolean }) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return sessionStorage.getItem('tw-wake-hint') === 'aus';
+    } catch {
+      return false;
+    }
+  });
+  if (!show || hidden) return null;
+  return (
+    <div class="banner banner-info wake-hint">
+      <span class="t-micro">
+        Dieser Browser kann die Bildschirmsperre nicht verhindern. Tipp: iPad-Einstellungen → Anzeige &amp; Helligkeit → Automatische
+        Sperre → „Nie“ (nach dem Üben wieder zurückstellen).
+      </span>
+      <button
+        class="btn btn-sm glass"
+        onClick={() => {
+          setHidden(true);
+          try {
+            sessionStorage.setItem('tw-wake-hint', 'aus');
+          } catch {
+            /* egal */
+          }
+        }}
+      >
+        OK
+      </button>
+    </div>
+  );
+}
+
+/**
  * Hält den Bildschirm wach, solange `active` true ist (Screen Wake Lock API).
  * Wird nach dem Zurückkehren in den Tab automatisch neu angefordert.
  * Rückgabe: ob die Sperre aktiv ist (false = Browser unterstützt es nicht).

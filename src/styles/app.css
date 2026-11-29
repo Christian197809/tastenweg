@@ -269,3 +269,19 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .inline-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .inline-form .field { flex: 1 1 200px; font-size: 16px; }
 @media (max-width: 720px) { .row-actions { flex-direction: column; } }
+
+/* ---------- M9: Besser üben ---------- */
+.tempo-control { display: inline-flex; align-items: center; gap: 10px; }
+.tempo-slider { width: 180px; }
+.tempo-value { min-width: 48px; }
+.bar-strip { display: flex; gap: 3px; flex-wrap: wrap; }
+.bar-cell { min-width: 34px; height: 40px; flex: 1 0 34px; border-radius: 8px; border: 0; display: grid; place-items: center; font: 600 12px var(--font-sans); color: var(--ink); background: var(--fill-soft); cursor: pointer; }
+.bar-cell.is-good { background: var(--positive-soft); color: var(--positive); }
+.bar-cell.is-mid { background: var(--warning-soft); color: var(--warning); }
+.bar-cell.is-bad { background: var(--negative-soft); color: var(--negative); }
+.bar-cell.is-selected { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.stage-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.stage { flex: 1 1 180px; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 16px; background: var(--fill-soft); border: 2px solid transparent; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.stage.is-current { border-color: var(--accent-line); }
+.stage.is-done { background: var(--positive-soft); }
+.wake-hint { display: flex; gap: 10px; align-items: center; }

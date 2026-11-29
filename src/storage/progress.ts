@@ -42,10 +42,16 @@ export interface Progress {
   /** Liederbuch: bestes Ergebnis je „liedId:hand:abschnitt“ (0–1). */
   songs: Record<string, number>;
   daily: DailyPlan | null;
+  /** Ergebnis je Takt („liedId:hand“ → Wert 0–1 oder null = noch nicht gespielt). */
+  songBars: Record<string, (number | null)[]>;
+  /** Geführtes Üben: erreichte Stufe je Lied (0–4, 4 = gelernt). */
+  songStage: Record<string, number>;
+  /** Wiederholung gelernter Lieder. */
+  songReview: Record<string, { interval: number; due: string }>;
 }
 
 export function defaultProgress(): Progress {
-  return { lessons: {}, practice: {}, noteMistakes: {}, songs: {}, daily: null };
+  return { lessons: {}, practice: {}, noteMistakes: {}, songs: {}, daily: null, songBars: {}, songStage: {}, songReview: {} };
 }
 
 function numRecord(raw: unknown): Record<string, number> {
@@ -89,6 +95,17 @@ export function normalizeProgress(raw: unknown): Progress {
         done: it.done === true,
       })),
     };
+  }
+  if (isObject(raw.songBars)) {
+    for (const [k, v] of Object.entries(raw.songBars)) {
+      if (Array.isArray(v)) p.songBars[k] = v.map((x) => (typeof x === 'number' ? Math.max(0, Math.min(1, x)) : null));
+    }
+  }
+  p.songStage = Object.fromEntries(Object.entries(numRecord(raw.songStage)).map(([k, v]) => [k, Math.min(4, Math.round(v))]));
+  if (isObject(raw.songReview)) {
+    for (const [k, v] of Object.entries(raw.songReview)) {
+      if (isObject(v) && typeof v.interval === 'number' && typeof v.due === 'string') p.songReview[k] = { interval: v.interval, due: v.due };
+    }
   }
   p.songs = Object.fromEntries(Object.entries(numRecord(raw.songs)).map(([k, v]) => [k, Math.min(1, v)]));
   return p;

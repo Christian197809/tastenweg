@@ -1,15 +1,17 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { findSong, songs } from '../../content/songs';
-import { songParts, view, type HandChoice, type Step } from '../../content/types';
+import { songLength, songParts, view, type HandChoice, type Step } from '../../content/types';
+import { barScores, mergeBars, nextSongReview, stageReached, STAGES, weakestBar } from '../../engine/songPractice';
+import type { RhythmEvaluation } from '../../engine/rhythm';
 import { useControlAction, type ControlAction } from '../../input/inputBus';
 import { useStore } from '../../storage/store';
 import { settingsStore } from '../../storage/settings';
-import { markDailyDone, progressStore, recordSongResult } from '../../storage/progress';
+import { addDays, markDailyDone, progressStore, recordSongResult, todayKey } from '../../storage/progress';
 import { usePracticeTimer } from '../practice';
 import { RhythmStep } from '../components/RhythmStep';
 import { IconArrowRight } from '../components/icons';
 import { fmtPercent } from '../nav';
-import { useWakeLock } from '../wakeLock';
+import { useWakeLock, WakeHint } from '../wakeLock';
 
 const HANDS: { id: HandChoice; label: string }[] = [
   { id: 'rechts', label: 'Rechts' },
@@ -55,24 +57,34 @@ export function SongListPage() {
   );
 }
 
+type Range = { from: number; to: number; label: string } | null;
+
 export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: boolean }) {
   const song = findSong(id);
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
-  const [hand, setHand] = useState<HandChoice>('rechts');
-  const [accompany, setAccompany] = useState(true);
-  const [section, setSection] = useState(-1);
+  const stage = song ? (progress.songStage[song.id] ?? 0) : 0;
+  const startStage = STAGES[Math.min(stage, STAGES.length - 1)];
+  const [hand, setHand] = useState<HandChoice>(stage < STAGES.length ? startStage.hand : 'beide');
+  const [accompany, setAccompany] = useState(stage < STAGES.length ? startStage.accompany : true);
+  const [range, setRange] = useState<Range>(null);
   const [loop, setLoop] = useState(false);
+  const [ramp, setRamp] = useState(false);
+  const [tempo, setTempo] = useState(stage < STAGES.length ? startStage.tempo : 1);
+  const [stageMsg, setStageMsg] = useState<string | null>(null);
   const actionRef = useRef<((a: ControlAction) => boolean) | null>(null);
-  useWakeLock(true);
+  const wakeHeld = useWakeLock(true);
   usePracticeTimer(true);
   useControlAction((a) => void actionRef.current?.(a), []);
 
+  const total = song ? songLength(song) : 0;
+  const bpb = song?.beatsPerBar ?? 4;
+  const barCount = Math.ceil(total / bpb);
+
   const parts = useMemo(() => {
     if (!song) return null;
-    const sec = section >= 0 ? song.sections[section] : null;
-    return songParts(song, hand, accompany, sec?.from ?? 0, sec?.to ?? Infinity);
-  }, [song, hand, accompany, section]);
+    return songParts(song, hand, accompany, range?.from ?? 0, range?.to ?? Infinity);
+  }, [song, hand, accompany, range]);
 
   const step = useMemo<Extract<Step, { kind: 'rhythm' }> | null>(
     () =>
@@ -93,9 +105,53 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
     );
   }
 
-  const key = `${song.id}:${hand}:${section >= 0 ? section : 'alle'}`;
+  const sectionIndex = range ? song.sections.findIndex((x) => x.from === range.from && x.to === range.to) : -1;
+  const key = `${song.id}:${hand}:${range ? (sectionIndex >= 0 ? sectionIndex : `t${range.from}-${range.to}`) : 'alle'}`;
   const best = progress.songs[key];
   const notation = settings.notationView === 'noten';
+  const barsKey = `${song.id}:${hand}`;
+  const bars = progress.songBars[barsKey] ?? [];
+  const weak = weakestBar(bars);
+
+  const applyStage = (i: number) => {
+    const st = STAGES[i];
+    setHand(st.hand);
+    setAccompany(st.accompany);
+    setTempo(st.tempo);
+    setRange(null);
+    setLoop(false);
+    setRamp(false);
+  };
+
+  const practiceBar = (bar: number) => {
+    const from = Math.max(0, bar * bpb);
+    const to = Math.min(total, from + 2 * bpb);
+    setRange({ from, to, label: `Takt ${bar + 1}–${Math.min(barCount, bar + 2)}` });
+    setLoop(true);
+    setRamp(true);
+    setTempo(0.6);
+  };
+
+  const onResult = (score: number, _n: number, ev: RhythmEvaluation, runTempo: number) => {
+    const wholeSong = !range;
+    progressStore.set((p) => {
+      let q = recordSongResult(p, key, score);
+      // Problemstellen je Takt
+      const upd = barScores(parts.notes, ev.grades, range?.from ?? 0, bpb);
+      q = { ...q, songBars: { ...q.songBars, [barsKey]: mergeBars(q.songBars[barsKey], upd, barCount) } };
+      // Geführte Stufen
+      const cur = q.songStage[song.id] ?? 0;
+      if (cur < STAGES.length && stageReached(cur, { hand, wholeSong, tempo: runTempo, score })) {
+        q = { ...q, songStage: { ...q.songStage, [song.id]: cur + 1 } };
+        setStageMsg(cur + 1 >= STAGES.length ? 'Lied gelernt! Es kommt ab jetzt ab und zu in deiner Tagesübung zur Wiederholung.' : `Stufe ${cur + 1} geschafft – weiter mit „${STAGES[cur + 1].title}“.`);
+      }
+      // Wiederholung gelernter Lieder
+      if ((q.songStage[song.id] ?? 0) >= STAGES.length && hand === 'beide' && wholeSong && runTempo >= 1 - 1e-6) {
+        q = { ...q, songReview: { ...q.songReview, [song.id]: nextSongReview(q.songReview[song.id], score, todayKey(), (d) => addDays(new Date(), d)) } };
+      }
+      return score >= 0.6 ? markDailyDone(q, (it) => it.songId === song.id) : q;
+    });
+  };
 
   const controls = (
     <div class="song-controls">
@@ -117,28 +173,6 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
             App spielt
           </button>
         </div>
-      </div>
-      <div class="control-row">
-        <span class="t-caption">Abschnitt</span>
-        <div class="segmented glass sections" role="group" aria-label="Abschnitt">
-          <button aria-pressed={section === -1} onClick={() => setSection(-1)}>
-            Ganzes Lied
-          </button>
-          {song.sections.map((sec, i) => (
-            <button key={sec.name} aria-pressed={section === i} onClick={() => setSection(i)} title={sec.name}>
-              Teil {i + 1}
-            </button>
-          ))}
-        </div>
-        <span class="t-caption">Schleife</span>
-        <div class="segmented glass" role="group" aria-label="Schleife">
-          <button aria-pressed={!loop} onClick={() => setLoop(false)}>
-            Aus
-          </button>
-          <button aria-pressed={loop} onClick={() => setLoop(true)}>
-            An
-          </button>
-        </div>
         <span class="t-caption">Ansicht</span>
         <div class="segmented glass" role="group" aria-label="Ansicht">
           <button aria-pressed={!notation} onClick={() => settingsStore.set((x) => ({ ...x, notationView: 'tasten' }))}>
@@ -149,7 +183,46 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
           </button>
         </div>
       </div>
-      {section >= 0 && <div class="t-micro">{song.sections[section].name}</div>}
+      <div class="control-row">
+        <span class="t-caption">Abschnitt</span>
+        <div class="segmented glass sections" role="group" aria-label="Abschnitt">
+          <button aria-pressed={!range} onClick={() => setRange(null)}>
+            Ganzes Lied
+          </button>
+          {song.sections.map((sec, i) => (
+            <button key={sec.name} aria-pressed={sectionIndex === i} onClick={() => setRange({ from: sec.from, to: sec.to, label: sec.name })} title={sec.name}>
+              Teil {i + 1}
+            </button>
+          ))}
+          {range && sectionIndex < 0 && <button aria-pressed>{range.label}</button>}
+        </div>
+        <span class="t-caption">Schleife</span>
+        <div class="segmented glass" role="group" aria-label="Schleife">
+          <button aria-pressed={!loop} onClick={() => setLoop(false)}>
+            Aus
+          </button>
+          <button aria-pressed={loop} onClick={() => setLoop(true)}>
+            An
+          </button>
+        </div>
+        <span class="t-caption">Tempo-Treppe</span>
+        <div class="segmented glass" role="group" aria-label="Tempo-Treppe">
+          <button aria-pressed={!ramp} onClick={() => setRamp(false)}>
+            Aus
+          </button>
+          <button
+            aria-pressed={ramp}
+            onClick={() => {
+              setRamp(true);
+              setLoop(true);
+            }}
+          >
+            An
+          </button>
+        </div>
+      </div>
+      {range && <div class="t-micro">{range.label}</div>}
+      {ramp && <div class="t-micro">Tempo-Treppe: Nach jedem Durchgang mit mindestens 90 % wird es 10 % schneller, unter 70 % wieder langsamer.</div>}
     </div>
   );
 
@@ -167,21 +240,71 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
           </a>
         </div>
       </div>
+
+      <WakeHint show={wakeHeld === false} />
+      <section class="glass card stack-v">
+        <div class="card-head">
+          <h2 class="t-headline">{stage >= STAGES.length ? 'Gelernt – zum Wiederholen' : 'Schritt für Schritt lernen'}</h2>
+          {stage >= STAGES.length && <span class="chip chip-pos">gelernt</span>}
+        </div>
+        <div class="stage-list">
+          {STAGES.map((st, i) => (
+            <button key={st.title} class={`stage${i < stage ? ' is-done' : ''}${i === stage ? ' is-current' : ''}`} onClick={() => applyStage(i)}>
+              <span class="t-label">{st.title}</span>
+              <span class="t-micro">
+                {i < stage ? 'geschafft' : `${st.detail} · ab ${Math.round(st.pass * 100)} %`}
+              </span>
+            </button>
+          ))}
+        </div>
+        {stageMsg && <div class="banner banner-pos">{stageMsg}</div>}
+        <div class="t-micro">Tippe auf eine Stufe, um Hand, Begleitung und Tempo passend einzustellen. Gezählt wird das ganze Lied.</div>
+      </section>
+
+      {bars.some((b) => b !== null) && (
+        <section class="glass card stack-v">
+          <div class="card-head">
+            <h2 class="t-headline">Takte ({HANDS.find((h) => h.id === hand)?.label})</h2>
+            {weak !== null && (
+              <button class="btn btn-sm btn-primary" onClick={() => practiceBar(weak)}>
+                Schwierigste Stelle üben: Takt {weak + 1}
+              </button>
+            )}
+          </div>
+          <div class="bar-strip" role="group" aria-label="Ergebnis je Takt">
+            {Array.from({ length: barCount }, (_, i) => {
+              const v = bars[i] ?? null;
+              const cls = v === null ? '' : v >= 0.9 ? ' is-good' : v >= 0.7 ? ' is-mid' : ' is-bad';
+              const sel = range && sectionIndex < 0 && range.from === i * bpb;
+              return (
+                <button
+                  key={i}
+                  class={`bar-cell${cls}${sel ? ' is-selected' : ''}`}
+                  title={v === null ? `Takt ${i + 1}: noch nicht gespielt` : `Takt ${i + 1}: ${fmtPercent(v)}`}
+                  aria-label={v === null ? `Takt ${i + 1}, noch nicht gespielt` : `Takt ${i + 1}, ${fmtPercent(v)}`}
+                  onClick={() => practiceBar(i)}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+          <div class="t-micro">Grün ≥ 90 %, gelb ≥ 70 %, rot darunter. Tippe einen Takt an, um ihn mit dem nächsten in Schleife und Tempo-Treppe zu üben.</div>
+        </section>
+      )}
+
       <RhythmStep
-        key={key}
+        key={`${key}:${tempo}`}
         step={step}
         accompaniment={parts.accompaniment}
         loop={loop}
+        tempoRamp={ramp}
+        initialTempo={tempo}
         notation={notation}
         complete={false}
         actionRef={actionRef}
         extraControls={controls}
-        onResult={(score) =>
-          progressStore.set((p) => {
-            const q = recordSongResult(p, key, score);
-            return score >= 0.6 ? markDailyDone(q, (it) => it.songId === song.id) : q;
-          })
-        }
+        onResult={onResult}
         recordingTitle={song.title}
         recordingSource={`lied:${key}`}
       />

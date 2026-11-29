@@ -105,10 +105,21 @@ export function dueLessons(p: Progress, today: string, exclude?: string): Lesson
     });
 }
 
-function songItem(p: Progress): DailyItem | null {
+function songItem(p: Progress, today: string): DailyItem | null {
   const canBoth = done(p, 'k5-l4');
   const canRight = done(p, 'k2-l3');
   if (!canRight) return null;
+  // 1. Gelernte Lieder, die zur Wiederholung fällig sind
+  const due = songs
+    .filter((s) => (p.songStage[s.id] ?? 0) >= 4 && (p.songReview[s.id]?.due ?? today) <= today)
+    .sort((a, b) => (p.songReview[a.id]?.due ?? '').localeCompare(p.songReview[b.id]?.due ?? ''))[0];
+  if (due) return { id: 'lied', kind: 'lied', title: due.title, detail: 'Gelerntes Lied wiederholen – beide Hände im Tempo', minutes: 3, songId: due.id, done: false };
+  // 2. Lied, das gerade Schritt für Schritt gelernt wird
+  const inProgress = songs.find((s) => (p.songStage[s.id] ?? 0) > 0 && (p.songStage[s.id] ?? 0) < 4);
+  if (inProgress) {
+    const st = p.songStage[inProgress.id];
+    return { id: 'lied', kind: 'lied', title: inProgress.title, detail: `Weiter lernen: Stufe ${st + 1} von 4`, minutes: 4, songId: inProgress.id, done: false };
+  }
   const hand = canBoth ? 'beide' : 'rechts';
   const pick = [...songs].sort((a, b) => (p.songs[`${a.id}:${hand}:alle`] ?? 0) - (p.songs[`${b.id}:${hand}:alle`] ?? 0))[0];
   return {
@@ -136,7 +147,7 @@ export function generateDailyPlan(p: Progress, now = new Date()): DailyPlan {
   const read = reading(p, date);
   if (read) items.push({ id: 'noten', kind: 'noten', title: 'Noten lesen', detail: 'Deine schwierigsten Noten', minutes: 3, lesson: read, done: false });
 
-  const song = songItem(p);
+  const song = songItem(p, date);
   const fixed = items.reduce((s, it) => s + it.minutes, 0) + (isNew ? next.minutes : 0) + (song?.minutes ?? 0);
 
   // Wiederholung füllt die restliche Zeit (höchstens 2 Lektionen)

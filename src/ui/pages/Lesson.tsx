@@ -33,7 +33,7 @@ import { usePracticeTimer } from '../practice';
 import { Keyboard } from '../components/Keyboard';
 import { Illustration } from '../components/Illustration';
 import { IconArrowRight, IconClose, IconEar, IconPause, IconRepeat, IconStar } from '../components/icons';
-import { useWakeLock } from '../wakeLock';
+import { useWakeLock, WakeHint } from '../wakeLock';
 import { describeKey, fmtPercent, navigate } from '../nav';
 
 const DEFAULT_VIEW: KeyboardView = { low: 48, high: 84 };
@@ -80,7 +80,7 @@ function LessonRunner({ lesson, headline, fromDaily }: { lesson: Lesson; headlin
   const rhythmAction = useRef<((a: ControlAction) => boolean) | null>(null);
   const blockedRef = useRef(blocked);
   blockedRef.current = blocked;
-  useWakeLock(!paused && !run.finished);
+  const wakeHeld = useWakeLock(!paused && !run.finished);
 
   // Gespielte Noten auswerten
   useEffect(
@@ -287,6 +287,7 @@ function LessonRunner({ lesson, headline, fromDaily }: { lesson: Lesson; headlin
         </button>
       </div>
 
+      <WakeHint show={wakeHeld === false} />
       {settings.controlKeysEnabled && (
         <div class="t-micro key-hints">
           Am Klavier: {describeKey(keys.repeat)} = Wiederholen · {describeKey(keys.next)} = Weiter · {describeKey(keys.pause)} = Pause
