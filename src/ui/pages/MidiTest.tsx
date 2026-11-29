@@ -352,8 +352,8 @@ function ScaleCard({ midi }: { midi: MidiProvider }) {
         </div>
       </div>
       <div class="t-micro">
-        Klingt die Tonleiter wie ein einziger Akkord, ignoriert der Browser die Zeitstempel – dann auf „Timer“ stellen
-        und mir Bescheid geben.
+        Im MIDIWeb Browser ist „Timer“ voreingestellt, weil es dort gleichmäßiger klingt; in Chrome/Edge die
+        MIDI-Zeitstempel.
       </div>
       <div class="button-row">
         <button class="btn btn-primary" onClick={play} disabled={!hasOutput}>

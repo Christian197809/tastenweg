@@ -48,6 +48,15 @@ function loadFlag(key: string, fallback = true): boolean {
   }
 }
 
+/** true, wenn requestMIDIAccess vom Browser selbst stammt (nicht nachgerüstet). */
+export function isNativeMidi(): boolean {
+  try {
+    return /\[native code\]/.test(String(navigator.requestMIDIAccess ?? ''));
+  } catch {
+    return false;
+  }
+}
+
 function saveFlag(key: string, on: boolean): void {
   try {
     localStorage.setItem(key, on ? 'an' : 'aus');
@@ -123,7 +132,9 @@ export class WebMidiProvider implements MidiProvider {
   private outputSel: Remembered | null = loadRemembered(STORE_OUT);
   /** Der MIDIInput, an dem unser Listener gerade hängt. */
   private boundInput: MIDIInput | null = null;
-  private useTimestamps = loadFlag(STORE_TS);
+  // Ohne gespeicherte Wahl: Zeitstempel nur bei nativem Web MIDI (Chrome/Edge).
+  // Im MIDIWeb Browser (nachgerüstet) klingt die Timer-Planung gleichmäßiger.
+  private useTimestamps = loadFlag(STORE_TS, isNativeMidi());
   private receiveMode: ReceiveMode = loadMode();
   private sysex = loadFlag(STORE_SYSEX, false);
   private readonly listener = (e: Event) => this.handleMessage(e as MIDIMessageEvent);
@@ -258,7 +269,7 @@ export class WebMidiProvider implements MidiProvider {
 
   getDiagnostics(): MidiDiagnostics {
     const input = this.boundInput as (MIDIInput & object) | null;
-    const native = /\[native code\]/.test(String(navigator.requestMIDIAccess ?? ''));
+    const native = isNativeMidi();
     return {
       receiveMode: this.receiveMode,
       sysex: this.sysex,
