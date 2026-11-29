@@ -94,6 +94,18 @@ export function SettingsPage() {
               </div>
             </div>
           </div>
+          <div class="row">
+            <div class="row-tile t-micro">p/f</div>
+            <div class="row-main">
+              <div class="t-label num">
+                Anschlag: {settings.dynamics ? `leise ≈ ${settings.dynamics.soft}, laut ≈ ${settings.dynamics.loud}` : 'noch nicht kalibriert'}
+              </div>
+              <div class="t-micro">Für die Bewertung von leise (p) und laut (f)</div>
+            </div>
+            <a class="btn btn-sm glass" href="#/lektion/k6-l1">
+              Kalibrieren
+            </a>
+          </div>
           <div class="button-row">
             <a class="btn glass" href="#/einrichtung">
               Einrichtung wiederholen

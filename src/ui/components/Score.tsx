@@ -18,6 +18,9 @@ export interface ScoreNote {
   state?: ScoreNoteState;
   /** System im Klaviersatz; ohne Angabe: nach `clef` bzw. Tonhöhe. */
   staff?: Clef;
+  dyn?: 'p' | 'mf' | 'f';
+  /** „Ped.“ unter die Note schreiben. */
+  pedal?: boolean;
 }
 
 interface Props {
@@ -247,6 +250,12 @@ function draw(
           const sn = new StaveNote({ keys: [vfKey(n.note)], duration: code, clef: st, autoStem: true });
           if (code.endsWith('d')) vf.Dot.buildAndAttach([sn], { all: true });
           if (isBlackKey(n.note)) sn.addModifier(new Accidental('#'), 0);
+          const marks = [n.dyn, n.pedal ? 'Ped.' : null].filter(Boolean).join(' ');
+          if (marks) {
+            const an = new vf.Annotation(marks).setVerticalJustification(vf.Annotation.VerticalJustify.BOTTOM);
+            an.setFont('Academico', 14, n.dyn ? 'bold' : 'normal', 'italic');
+            sn.addModifier(an, 0);
+          }
           const col = colorOf(n.state);
           sn.setStyle({ fillStyle: col, strokeStyle: col });
           return sn;

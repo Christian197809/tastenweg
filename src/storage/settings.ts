@@ -29,6 +29,8 @@ export interface Settings {
   showFallingNotes: boolean;
   /** Übungen als Tasten (Notennamen/fallende Noten) oder als Notenschrift zeigen. */
   notationView: 'tasten' | 'noten';
+  /** Anschlag-Kalibrierung: typische Velocity bei „ganz leise“ und „ganz laut“. */
+  dynamics: { soft: number; loud: number } | null;
 }
 
 export const DEFAULT_CONTROL_KEYS: ControlKeys = { repeat: 21, next: 23, pause: 24 }; // A0, H0, C1
@@ -46,6 +48,7 @@ export function defaultSettings(): Settings {
     metronomeTarget: 'lautsprecher',
     showFallingNotes: true,
     notationView: 'tasten',
+    dynamics: null,
   };
 }
 
@@ -71,6 +74,10 @@ export function normalizeSettings(raw: unknown): Settings {
     metronomeTarget: raw.metronomeTarget === 'klavier' ? 'klavier' : 'lautsprecher',
     showFallingNotes: typeof raw.showFallingNotes === 'boolean' ? raw.showFallingNotes : true,
     notationView: raw.notationView === 'noten' ? 'noten' : 'tasten',
+    dynamics:
+      isObject(raw.dynamics) && typeof raw.dynamics.soft === 'number' && typeof raw.dynamics.loud === 'number'
+        ? { soft: raw.dynamics.soft, loud: raw.dynamics.loud }
+        : null,
   };
 }
 

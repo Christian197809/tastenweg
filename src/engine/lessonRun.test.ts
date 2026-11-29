@@ -222,3 +222,13 @@ describe('Lese-Schritt', () => {
     expect(withTargets(readLesson, s)).toBe(s);
   });
 });
+
+describe('Zusätze im Rhythmus-Format', () => {
+  it('liest Dynamik und Pedal', async () => {
+    const { rhythm } = await import('../content/types');
+    const r = rhythm('rechts', 'C4:2@p@ped P:1 E4@f');
+    expect(r[0]).toMatchObject({ dyn: 'p', pedal: 'wechsel', duration: 2 });
+    expect(r[1]).toMatchObject({ dyn: 'f', beat: 3 });
+    expect(() => rhythm('rechts', 'C4@xx')).toThrow();
+  });
+});

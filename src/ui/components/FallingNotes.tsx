@@ -16,6 +16,7 @@ export interface FallingNote {
   durationMs: number;
   finger?: number;
   state: FallingState;
+  dyn?: 'p' | 'mf' | 'f';
 }
 
 interface Props {
@@ -29,6 +30,8 @@ interface Props {
   beatsPerBar: number;
   /** Sichtbare Vorschau in ms (oberer Rand). */
   lookaheadMs?: number;
+  /** Zeitpunkte, nach denen das Pedal gewechselt werden soll. */
+  pedalMarks?: number[];
 }
 
 /** Position einer Taste als Anteil der Breite – gleiche Formel wie in Keyboard. */
@@ -60,6 +63,7 @@ function readColors() {
     line: v('--hairline'),
     bar: v('--ink-faint'),
     accomp: v('--chart-3'),
+    pedal: v('--chart-4'),
     hit: v('--accent-line'),
     label: v('--on-accent'),
     font: cs.getPropertyValue('--font-sans').trim() || 'sans-serif',
@@ -121,6 +125,28 @@ export function FallingNotes(props: Props) {
         if (g) ctx.fillRect(Math.round(g.x * w), 0, 1, hitY);
       }
 
+      // Pedal-Markierungen: gestrichelte Linie kurz nach dem Ton
+      if (p.pedalMarks?.length) {
+        ctx.save();
+        ctx.strokeStyle = colors.pedal;
+        ctx.fillStyle = colors.pedal;
+        ctx.setLineDash([6, 5]);
+        ctx.lineWidth = 2;
+        ctx.font = `600 12px ${colors.font}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        for (const m of p.pedalMarks) {
+          const y = hitY - (m + p.beatMs * 0.25 - now) * pxPerMs;
+          if (y < 0 || y > hitY) continue;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+          ctx.fillText('Pedal wechseln', 6, y - 3);
+        }
+        ctx.restore();
+      }
+
       // Noten
       ctx.font = `600 ${Math.max(10, Math.min(16, w / 60))}px ${colors.font}`;
       ctx.textAlign = 'center';
@@ -152,7 +178,8 @@ export function FallingNotes(props: Props) {
         ctx.globalAlpha = 1;
         if (bottom - top > 20 && nw > 16) {
           ctx.fillStyle = colors.label;
-          const label = n.note === null ? 'tippen' : `${noteName(n.note).replace(/-?\d+$/, '')}${n.finger ? ` ${n.finger}` : ''}`;
+          const label =
+            (n.note === null ? 'tippen' : `${noteName(n.note).replace(/-?\d+$/, '')}${n.finger ? ` ${n.finger}` : ''}`) + (n.dyn ? ` ${n.dyn}` : '');
           ctx.fillText(label, x + nw / 2, bottom - 4, nw - 4);
         }
       }

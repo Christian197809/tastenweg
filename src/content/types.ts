@@ -32,6 +32,10 @@ export interface RhythmNote {
   duration: number;
   finger?: Finger;
   hand?: Hand;
+  /** Verlangte Lautstärke: p (leise), mf (mittel), f (laut). */
+  dyn?: 'p' | 'mf' | 'f';
+  /** Nach diesem Ton das Haltepedal wechseln (hoch und wieder runter). */
+  pedal?: 'wechsel';
 }
 
 export type Accept = { notes: number[] } | { pitchClasses: number[] } | { any: true };
@@ -75,6 +79,17 @@ export type Step =
       showNames?: boolean;
       /** Immer als Notenschrift zeigen (Blattspiel). */
       notation?: boolean;
+    }
+  | {
+      /** Anschlag kalibrieren: ganz leise und ganz laut spielen. */
+      kind: 'dynamics-calibration';
+      instruction: string;
+    }
+  | {
+      /** Haltepedal kennenlernen: mehrmals ganz drücken und loslassen. */
+      kind: 'pedal-press';
+      instruction: string;
+      count: number;
     }
   | {
       kind: 'read';
@@ -148,17 +163,25 @@ export function view(low: string, high: string, extra: Partial<KeyboardView> = {
 /**
  * Rhythmus mit Notenwerten in Schlägen: rhythm('rechts', 'G4:1 E4:1 E4:2', [5, 3, 3]).
  * „P:1“ ist eine Pause von einem Schlag, „X:1“ eine beliebige Taste (Tippübung).
+ * Zusätze: „C4:1@p“ (leise), „@mf“, „@f“ (laut), „@ped“ (danach Pedal wechseln).
  */
 export function rhythm(hand: Hand, spec: string, fingers?: Finger[]): RhythmNote[] {
   let beat = 0;
   let fi = 0;
   const out: RhythmNote[] = [];
-  for (const token of spec.trim().split(/\s+/)) {
+  for (const raw of spec.trim().split(/\s+/)) {
+    const [token, ...marks] = raw.split('@');
     const [name, len] = token.split(':');
     const duration = Number(len ?? 1);
     if (!(duration > 0)) throw new Error(`Ungültiger Notenwert: ${token}`);
     if (name !== 'P') {
-      out.push({ note: name === 'X' ? null : n(name), beat, duration, finger: fingers?.[fi], hand });
+      const note: RhythmNote = { note: name === 'X' ? null : n(name), beat, duration, finger: fingers?.[fi], hand };
+      for (const m of marks) {
+        if (m === 'p' || m === 'mf' || m === 'f') note.dyn = m;
+        else if (m === 'ped') note.pedal = 'wechsel';
+        else throw new Error(`Unbekannter Zusatz: @${m}`);
+      }
+      out.push(note);
       fi++;
     }
     beat += duration;

@@ -196,3 +196,16 @@ input[type="range"].slider { width: min(420px, 100%); accent-color: var(--accent
 .song-card .t-headline { margin: 0; }
 .song-controls { display: flex; flex-direction: column; gap: 10px; }
 .segmented.sections { flex-wrap: wrap; }
+
+/* ---------- Meilenstein 6: Dynamik & Pedal ---------- */
+.velo-bars { display: flex; gap: 8px; height: 90px; align-items: flex-end; }
+.velo-bar { flex: 1; height: 100%; border-radius: 8px; background: var(--fill-soft); display: flex; align-items: flex-end; overflow: hidden; }
+.velo-bar > span { display: block; width: 100%; background: var(--chart-1); border-radius: 8px; transition: height .15s; }
+.is-active-tile { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.pedal-meter { display: flex; gap: 22px; align-items: center; }
+.pedal-meter .t-metric { margin: 0; }
+.pedal-track { width: 56px; height: 140px; border-radius: 14px; background: var(--fill-soft); display: flex; align-items: flex-end; overflow: hidden; flex: none; }
+.pedal-track > span { display: block; width: 100%; background: var(--chart-1); transition: height .08s; }
+.pedal-row { display: flex; align-items: center; gap: 12px; }
+.pedal-bar { flex: 1; max-width: 320px; }
+.banner .btn { margin-left: auto; }

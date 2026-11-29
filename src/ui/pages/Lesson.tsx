@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { findLesson, nextLesson } from '../../content';
 import type { KeyboardView, Lesson, Step } from '../../content/types';
 import {
+  markComplete,
   withTargets,
   applyRhythmResult,
   answerQuiz,
@@ -21,6 +22,7 @@ import { onNote, setClaimedNotes, useActiveNotes, useControlAction, type Control
 import { RHYTHM_PASS } from '../../engine/rhythm';
 import { RhythmStep } from '../components/RhythmStep';
 import { Score } from '../components/Score';
+import { DynamicsCalibration, PedalPress } from '../components/DynamicsSteps';
 import { evenSequence, playSequence, stopAll } from '../../audio/output';
 import { noteName } from '../../midi/notes';
 import { useStore } from '../../storage/store';
@@ -93,7 +95,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
   // Nach einer gelösten Aufgabe automatisch weiter
   useEffect(() => {
     // Rhythmus: Auswertung stehen lassen, weiter mit „Weiter“
-    if (!run.step.complete || step.kind === 'info' || step.kind === 'rhythm' || paused) return;
+    if (!run.step.complete || step.kind === 'info' || step.kind === 'rhythm' || step.kind === 'dynamics-calibration' || paused) return;
     const t = setTimeout(() => setRun((s) => nextStep(lesson, s)), AUTO_ADVANCE_MS);
     return () => clearTimeout(t);
   }, [run.step.complete, run.stepIndex, paused]);
@@ -215,6 +217,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
           notation={notation}
           demoIndex={demoIndex}
           onAnswer={(i) => setRun((s) => answerQuiz(lesson, s, i))}
+          onDone={() => setRun((s) => markComplete(lesson, s))}
         />
         {step.kind !== 'rhythm' && <FeedbackLine run={run} />}
       </section>
@@ -312,12 +315,14 @@ function StepBody({
   notation,
   demoIndex,
   onAnswer,
+  onDone,
 }: {
   step: Step;
   run: RunState;
   notation: boolean;
   demoIndex: number | null;
   onAnswer: (i: number) => void;
+  onDone: () => void;
 }) {
   if (step.kind === 'info') {
     return (
@@ -392,6 +397,22 @@ function StepBody({
       </div>
     );
   }
+  if (step.kind === 'dynamics-calibration') {
+    return (
+      <div class="stack-v">
+        <h2 class="step-title">{step.instruction}</h2>
+        <DynamicsCalibration key={run.stepIndex} onDone={onDone} />
+      </div>
+    );
+  }
+  if (step.kind === 'pedal-press') {
+    return (
+      <div class="stack-v">
+        <h2 class="step-title">{step.instruction}</h2>
+        <PedalPress key={run.stepIndex} count={step.count} onDone={onDone} />
+      </div>
+    );
+  }
   // play
   const showNames = step.showNames !== false && !notation;
   const current = demoIndex !== null ? demoIndex : run.step.pos;
@@ -436,7 +457,8 @@ function FeedbackLine({ run }: { run: RunState }) {
 }
 
 function stepView(step: Step): KeyboardView | null {
-  if (step.kind === 'quiz' || step.kind === 'rhythm') return null;
+  if (step.kind === 'quiz' || step.kind === 'rhythm' || step.kind === 'pedal-press') return null;
+  if (step.kind === 'dynamics-calibration') return { low: 48, high: 72 };
   if (step.kind === 'info') return step.view ?? null;
   if (step.kind === 'read' && !step.view) {
     return { low: Math.floor(Math.min(...step.pool) / 12) * 12, high: Math.ceil((Math.max(...step.pool) + 1) / 12) * 12 };

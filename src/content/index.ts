@@ -3,6 +3,7 @@ import { chapter2 } from './chapter2';
 import { chapter3 } from './chapter3';
 import { chapter4 } from './chapter4';
 import { chapter5 } from './chapter5';
+import { chapter6 } from './chapter6';
 import { chapter7 } from './chapter7';
 import type { Chapter, Lesson } from './types';
 
@@ -21,7 +22,7 @@ export const chapters: Chapter[] = [
   chapter3,
   chapter4,
   chapter5,
-  soon(6, 'Dynamik & Pedal', 'Leise, laut und das Haltepedal'),
+  chapter6,
   chapter7,
   soon(8, 'Weiter geht’s', 'Positionswechsel, Tonleiter, Akkorde'),
 ];

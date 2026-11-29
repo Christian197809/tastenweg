@@ -239,6 +239,13 @@ export function applyRhythmResult(lesson: Lesson, s: RunState, score: number, no
   };
 }
 
+/** Schritte, die die Oberfläche selbst prüft (Kalibrierung, Pedal), als erledigt markieren. */
+export function markComplete(lesson: Lesson, s: RunState): RunState {
+  const step = currentStep(lesson, s);
+  if ((step.kind !== 'dynamics-calibration' && step.kind !== 'pedal-press') || s.step.complete) return s;
+  return { ...s, step: { ...s.step, complete: true }, feedback: fb('geschafft', 'Geschafft!') };
+}
+
 /** Zum nächsten Schritt – nur wenn der aktuelle erledigt ist. */
 export function nextStep(lesson: Lesson, s: RunState): RunState {
   if (s.finished || !isStepComplete(lesson, s)) return s;

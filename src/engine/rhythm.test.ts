@@ -112,3 +112,85 @@ describe('Beide Hände gleichzeitig', () => {
     expect(ev.grades.map((g) => g.kind)).toEqual(['verpasst', 'genau']);
   });
 });
+
+import { classifyVelocity, dynamicThresholds, evaluatePedal, pedalTransitions } from './rhythm';
+
+describe('Dynamik', () => {
+  const t = dynamicThresholds(30, 96);
+
+  it('leitet Grenzen aus der Kalibrierung ab', () => {
+    expect(t).toEqual({ pMax: 52, fMin: 74 });
+    expect(classifyVelocity(20, t)).toBe('p');
+    expect(classifyVelocity(60, t)).toBe('mf');
+    expect(classifyVelocity(110, t)).toBe('f');
+    // Zu kleiner Abstand wird gespreizt
+    const tight = dynamicThresholds(60, 62);
+    expect(tight.fMin).toBeGreaterThan(tight.pMax);
+  });
+
+  it('bewertet zu laut / zu leise und halbiert den Wert', () => {
+    const ev = evaluateRhythm(
+      [
+        { note: 60, time: 0, dyn: 'p' },
+        { note: 60, time: 1000, dyn: 'f' },
+        { note: 60, time: 2000, dyn: 'p' },
+      ],
+      [
+        { note: 60, time: 0, velocity: 30 },
+        { note: 60, time: 1000, velocity: 50 },
+        { note: 60, time: 2000, velocity: 100 },
+      ],
+      { ...BEGINNER, dynamics: t },
+    );
+    expect(ev.grades.map((g) => g.dynamic)).toEqual(['ok', 'zu-leise', 'zu-laut']);
+    expect(ev.dynamicMisses).toBe(2);
+    expect(ev.score).toBeCloseTo((1 + 0.5 + 0.5) / 3);
+  });
+});
+
+describe('Pedal', () => {
+  it('erkennt Zustandswechsel mit Hysterese (Halbpedal)', () => {
+    const tr = pedalTransitions([
+      { time: 0, value: 0 },
+      { time: 10, value: 70 },
+      { time: 20, value: 50 },
+      { time: 30, value: 80 },
+      { time: 40, value: 10 },
+    ]);
+    expect(tr).toEqual([
+      { time: 10, down: true },
+      { time: 40, down: false },
+    ]);
+  });
+
+  it('Wechsel nach dem Anschlag ist richtig', () => {
+    // Ton bei 0 und 2000: Pedal nach dem Ton runter, vor dem nächsten Wechsel kurz hoch
+    const ev = [
+      { time: 150, value: 127 },
+      { time: 2100, value: 0 },
+      { time: 2250, value: 127 },
+    ];
+    expect(evaluatePedal([0, 2000], ev, 900)).toEqual(['ok', 'ok']);
+  });
+
+  it('Wechsel vor dem Anschlag ist zu früh, kein Wechsel fehlt', () => {
+    const early = [
+      { time: 150, value: 127 },
+      { time: 1800, value: 0 },
+      { time: 1950, value: 127 },
+    ];
+    expect(evaluatePedal([0, 2000], early, 900)).toEqual(['ok', 'zu-frueh']);
+    expect(evaluatePedal([0], [], 900)).toEqual(['fehlt']);
+  });
+
+  it('Pedal-Markierungen zählen in den Gesamtwert', () => {
+    const ev = evaluateRhythm([{ note: 60, time: 0 }], [{ note: 60, time: 0 }], BEGINNER, Infinity, {
+      marks: [0],
+      events: [],
+      windowMs: 900,
+    });
+    expect(ev.pedal).toEqual(['fehlt']);
+    expect(ev.score).toBe(0.5);
+    expect(rhythmTip(ev)).toContain('Pedal');
+  });
+});

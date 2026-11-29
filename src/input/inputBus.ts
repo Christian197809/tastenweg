@@ -64,7 +64,8 @@ export function startInputBus(): void {
   const midi = getMidi();
   midi.onEvent((e) => {
     if (e.type === 'pedal') {
-      pedalCbs.forEach((cb) => cb(e.value, e.time));
+      const t = e.time - settingsStore.get().latencyMs;
+      pedalCbs.forEach((cb) => cb(e.value, t));
       return;
     }
     if (e.type !== 'noteon' && e.type !== 'noteoff') return;
