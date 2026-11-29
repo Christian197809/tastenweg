@@ -1,5 +1,6 @@
 import { chapter1 } from './chapter1';
 import { chapter2 } from './chapter2';
+import { chapter3 } from './chapter3';
 import type { Chapter, Lesson } from './types';
 
 const soon = (number: number, title: string, summary: string): Chapter => ({
@@ -14,7 +15,7 @@ const soon = (number: number, title: string, summary: string): Chapter => ({
 export const chapters: Chapter[] = [
   chapter1,
   chapter2,
-  soon(3, 'Rhythmus', 'Grundschlag, Viertel, Halbe, Ganze – mit Metronom'),
+  chapter3,
   soon(4, 'Noten lesen', 'Vom Notennamen zum Notensystem'),
   soon(5, 'Beide Hände', 'Erst abwechselnd, dann gleichzeitig'),
   soon(6, 'Dynamik & Pedal', 'Leise, laut und das Haltepedal'),

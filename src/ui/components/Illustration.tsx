@@ -4,6 +4,7 @@ import type { Illustration as Kind } from '../../content/types';
 export function Illustration({ kind }: { kind: Kind }) {
   if (kind === 'sitzen') return <Sitting />;
   if (kind === 'handhaltung') return <HandShape />;
+  if (kind === 'notenwerte') return <NoteValues />;
   return <FingerNumbers />;
 }
 
@@ -74,6 +75,34 @@ function FingerNumbers() {
       <path d="M20 150c0 24 140 24 144 0M156 150c4 24 144 24 144 0" {...stroke} />
       <text x="84" y="186" text-anchor="middle" class="illu-label">links</text>
       <text x="236" y="186" text-anchor="middle" class="illu-label">rechts</text>
+    </svg>
+  );
+}
+
+function NoteValues() {
+  // Ganze, Halbe, Viertel, Achtel mit Dauer in Schlägen
+  const head = (cx: number, filled: boolean) => (
+    <ellipse cx={cx} cy="96" rx="11" ry="8" transform={`rotate(-20 ${cx} 96)`} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2.4" />
+  );
+  const stem = (cx: number) => <path d={`M${cx + 10} 93V44`} {...stroke} />;
+  return (
+    <svg class="illustration" viewBox="0 0 320 170" role="img" aria-label="Notenwerte: Ganze Note 4 Schläge, Halbe 2, Viertel 1, Achtel einen halben Schlag">
+      {head(40, false)}
+      {head(115, false)}
+      {stem(115)}
+      {head(190, true)}
+      {stem(190)}
+      {head(265, true)}
+      {stem(265)}
+      <path d="M275 44c10 8 18 14 14 30" {...stroke} />
+      <text x="40" y="132" text-anchor="middle" class="illu-label">Ganze</text>
+      <text x="115" y="132" text-anchor="middle" class="illu-label">Halbe</text>
+      <text x="190" y="132" text-anchor="middle" class="illu-label">Viertel</text>
+      <text x="265" y="132" text-anchor="middle" class="illu-label">Achtel</text>
+      <text x="40" y="156" text-anchor="middle" class="illu-strong">4</text>
+      <text x="115" y="156" text-anchor="middle" class="illu-strong">2</text>
+      <text x="190" y="156" text-anchor="middle" class="illu-strong">1</text>
+      <text x="265" y="156" text-anchor="middle" class="illu-strong">½</text>
     </svg>
   );
 }

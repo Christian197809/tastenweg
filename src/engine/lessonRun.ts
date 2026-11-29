@@ -67,6 +67,10 @@ export function claimedNotes(step: Step): (note: number) => boolean {
     const set = new Set(step.notes.map((x) => x.note));
     return (note) => set.has(note);
   }
+  if (step.kind === 'rhythm') {
+    const set = new Set(step.notes.filter((x) => x.note !== null).map((x) => x.note as number));
+    return (note) => set.has(note);
+  }
   if (step.kind === 'find' && !('any' in step.accept)) {
     const accept = step.accept;
     return (note) => accepts(accept, note);
@@ -151,6 +155,24 @@ export function answerQuiz(lesson: Lesson, s: RunState, option: number): RunStat
     wrong: s.wrong + 1,
     step: { ...s.step, wrongOptions: [...s.step.wrongOptions, option] },
     feedback: fb('falsch', 'Nicht ganz – versuch es noch einmal.'),
+  };
+}
+
+/**
+ * Ergebnis eines Rhythmus-Durchgangs übernehmen. Jeder Durchgang zählt:
+ * score × Notenzahl als richtig, der Rest als daneben.
+ */
+export function applyRhythmResult(lesson: Lesson, s: RunState, score: number, notes: number, pass: number): RunState {
+  const step = currentStep(lesson, s);
+  if (step.kind !== 'rhythm' || s.step.complete) return s;
+  const good = Math.round(Math.max(0, Math.min(1, score)) * notes);
+  const passed = score >= pass;
+  return {
+    ...s,
+    correct: s.correct + good,
+    wrong: s.wrong + (notes - good),
+    step: { ...s.step, complete: passed },
+    feedback: passed ? fb('geschafft', 'Geschafft!') : fb('falsch', 'Noch nicht ganz – versuch es nochmal.'),
   };
 }
 

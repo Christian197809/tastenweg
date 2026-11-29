@@ -23,7 +23,16 @@ export interface KeyboardView {
   fingers?: Record<number, Finger>;
 }
 
-export type Illustration = 'sitzen' | 'handhaltung' | 'fingernummern';
+export type Illustration = 'sitzen' | 'handhaltung' | 'fingernummern' | 'notenwerte';
+
+/** Note im Rhythmusmodus: Start und Länge in Schlägen. note = null: beliebige Taste. */
+export interface RhythmNote {
+  note: number | null;
+  beat: number;
+  duration: number;
+  finger?: Finger;
+  hand?: Hand;
+}
 
 export type Accept = { notes: number[] } | { pitchClasses: number[] } | { any: true };
 
@@ -64,6 +73,17 @@ export type Step =
       demoBpm?: number;
       /** Notennamen der Folge anzeigen (Standard: ja). */
       showNames?: boolean;
+    }
+  | {
+      kind: 'rhythm';
+      instruction: string;
+      /** Grundtempo (100 %). */
+      bpm: number;
+      beatsPerBar?: number;
+      /** Takte zum Einzählen (Standard: 1). */
+      countInBars?: number;
+      notes: RhythmNote[];
+      view?: KeyboardView;
     };
 
 export interface Lesson {
@@ -109,4 +129,30 @@ export function seq(hand: Hand, names: string, fingers?: Finger[]): NoteSpec[] {
 
 export function view(low: string, high: string, extra: Partial<KeyboardView> = {}): KeyboardView {
   return { low: n(low), high: n(high), ...extra };
+}
+
+/**
+ * Rhythmus mit Notenwerten in Schlägen: rhythm('rechts', 'G4:1 E4:1 E4:2', [5, 3, 3]).
+ * „P:1“ ist eine Pause von einem Schlag, „X:1“ eine beliebige Taste (Tippübung).
+ */
+export function rhythm(hand: Hand, spec: string, fingers?: Finger[]): RhythmNote[] {
+  let beat = 0;
+  let fi = 0;
+  const out: RhythmNote[] = [];
+  for (const token of spec.trim().split(/\s+/)) {
+    const [name, len] = token.split(':');
+    const duration = Number(len ?? 1);
+    if (!(duration > 0)) throw new Error(`Ungültiger Notenwert: ${token}`);
+    if (name !== 'P') {
+      out.push({ note: name === 'X' ? null : n(name), beat, duration, finger: fingers?.[fi], hand });
+      fi++;
+    }
+    beat += duration;
+  }
+  return out;
+}
+
+/** Tippübung: Notenwerte in Schlägen, jede Taste zählt. taps('1 1 2') */
+export function taps(spec: string): RhythmNote[] {
+  return rhythm('rechts', spec.trim().split(/\s+/).map((d) => `X:${d}`).join(' '));
 }

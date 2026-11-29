@@ -18,6 +18,15 @@ export function audioOutputLatencyMs(): number {
   return ((c.outputLatency || 0) + (c.baseLatency || 0)) * 1000;
 }
 
+const scheduled = new Map<OscillatorNode, GainNode>();
+
+/** Bricht alle noch geplanten Klicks ab. */
+export function stopClicks(): void {
+  // Trennen statt stop(): ein zweites stop() ist nicht überall erlaubt.
+  scheduled.forEach((gain) => gain.disconnect());
+  scheduled.clear();
+}
+
 export function scheduleClick(atPerfMs: number, accent = false): void {
   const c = getAudioContext();
   const when = Math.max(c.currentTime, c.currentTime + (atPerfMs - performance.now()) / 1000);
@@ -30,4 +39,6 @@ export function scheduleClick(atPerfMs: number, accent = false): void {
   osc.connect(gain).connect(c.destination);
   osc.start(when);
   osc.stop(when + 0.08);
+  scheduled.set(osc, gain);
+  osc.onended = () => scheduled.delete(osc);
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { findLesson, nextLesson } from '../../content';
 import type { KeyboardView, Lesson, Step } from '../../content/types';
 import {
+  applyRhythmResult,
   answerQuiz,
   claimedNotes,
   currentStep,
@@ -15,7 +16,9 @@ import {
   type RunState,
 } from '../../engine/lessonRun';
 import { accepts } from '../../engine/lessonRun';
-import { onNote, setClaimedNotes, useActiveNotes, useControlAction } from '../../input/inputBus';
+import { onNote, setClaimedNotes, useActiveNotes, useControlAction, type ControlAction } from '../../input/inputBus';
+import { RHYTHM_PASS } from '../../engine/rhythm';
+import { RhythmStep } from '../components/RhythmStep';
 import { evenSequence, playSequence, stopAll } from '../../audio/output';
 import { noteName } from '../../midi/notes';
 import { useStore } from '../../storage/store';
@@ -56,6 +59,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
   const complete = isStepComplete(lesson, run);
   const demoing = demoIndex !== null;
   const blocked = paused || demoing || run.finished;
+  const rhythmAction = useRef<((a: ControlAction) => boolean) | null>(null);
   const blockedRef = useRef(blocked);
   blockedRef.current = blocked;
   useWakeLock(!paused && !run.finished);
@@ -86,7 +90,8 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
 
   // Nach einer gelösten Aufgabe automatisch weiter
   useEffect(() => {
-    if (!run.step.complete || step.kind === 'info' || paused) return;
+    // Rhythmus: Auswertung stehen lassen, weiter mit „Weiter“
+    if (!run.step.complete || step.kind === 'info' || step.kind === 'rhythm' || paused) return;
     const t = setTimeout(() => setRun((s) => nextStep(lesson, s)), AUTO_ADVANCE_MS);
     return () => clearTimeout(t);
   }, [run.step.complete, run.stepIndex, paused]);
@@ -142,6 +147,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
 
   useControlAction(
     (a) => {
+      if (step.kind === 'rhythm' && !run.finished && !paused && rhythmAction.current?.(a)) return;
       if (a === 'pause') return setPaused((p) => !p);
       if (paused) {
         if (a === 'next') setPaused(false);
@@ -150,7 +156,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
       if (a === 'repeat') repeat();
       if (a === 'next') goNext();
     },
-    [paused, run, result, demoing],
+    [paused, run, result, demoing, step],
   );
 
   const demo = async () => {
@@ -200,8 +206,17 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
           demoIndex={demoIndex}
           onAnswer={(i) => setRun((s) => answerQuiz(lesson, s, i))}
         />
-        <FeedbackLine run={run} />
+        {step.kind !== 'rhythm' && <FeedbackLine run={run} />}
       </section>
+
+      {step.kind === 'rhythm' && (
+        <RhythmStep
+          step={step}
+          complete={run.step.complete}
+          actionRef={rhythmAction}
+          onResult={(score, count) => setRun((s) => applyRhythmResult(lesson, s, score, count, RHYTHM_PASS))}
+        />
+      )}
 
       {stepView(step) && (
         <Keyboard
@@ -305,6 +320,14 @@ function StepBody({ step, run, demoIndex, onAnswer }: { step: Step; run: RunStat
       </div>
     );
   }
+  if (step.kind === 'rhythm') {
+    return (
+      <div class="stack-v">
+        <h2 class="step-title">{step.instruction}</h2>
+        <span class="t-caption">Tippe auf „Start“ oder drück die Weiter-Taste. Erst kommt ein Takt zum Einzählen.</span>
+      </div>
+    );
+  }
   if (step.kind === 'find') {
     return (
       <div class="stack-v">
@@ -351,7 +374,7 @@ function FeedbackLine({ run }: { run: RunState }) {
 }
 
 function stepView(step: Step): KeyboardView | null {
-  if (step.kind === 'quiz') return null;
+  if (step.kind === 'quiz' || step.kind === 'rhythm') return null;
   if (step.kind === 'info') return step.view ?? null;
   return step.view ?? DEFAULT_VIEW;
 }

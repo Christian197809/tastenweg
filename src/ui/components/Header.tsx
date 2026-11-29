@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { IconCable, IconMap, IconMoon, IconPiano, IconSettings, IconSun } from './icons';
+import { IconCable, IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconTimer } from './icons';
 
 const THEME_KEY = 'el-theme';
 
@@ -36,6 +36,9 @@ export function Header({ route }: { route: string }) {
       <nav class="capsule glass" aria-label="Hauptnavigation">
         <a href="#/" aria-current={route === '/' ? 'page' : undefined}>
           <IconMap /> Lernpfad
+        </a>
+        <a href="#/metronom" aria-current={route === '/metronom' ? 'page' : undefined}>
+          <IconTimer /> Metronom
         </a>
         <a href="#/midi-test" aria-current={route === '/midi-test' ? 'page' : undefined}>
           <IconCable /> MIDI-Test

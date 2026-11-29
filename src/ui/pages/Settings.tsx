@@ -48,6 +48,18 @@ export function SettingsPage() {
           )}
           {speaker === 'laedt' && <div class="t-micro">Lade Flügelklang …</div>}
           {speaker === 'fehler' && <div class="t-micro warn">Flügelklang konnte nicht geladen werden – Internet prüfen.</div>}
+          <div class="control-row">
+            <span class="t-caption">Metronom über</span>
+            <div class="segmented glass" role="group" aria-label="Metronom über">
+              <button aria-pressed={settings.metronomeTarget === 'lautsprecher'} onClick={() => update({ metronomeTarget: 'lautsprecher' })}>
+                Lautsprecher
+              </button>
+              <button aria-pressed={settings.metronomeTarget === 'klavier'} onClick={() => update({ metronomeTarget: 'klavier' })}>
+                Klavier
+              </button>
+            </div>
+          </div>
+          <div class="t-micro">Der Lautsprecher-Klick ist am genauesten; über das Klavier klickt ein hoher, leiser Ton.</div>
           <div class="button-row">
             <button class="btn glass" onClick={() => playSequence(evenSequence([60, 64, 67, 72], 120))}>
               <IconPlay /> Testton
@@ -101,6 +113,11 @@ export function SettingsPage() {
             label="Notennamen auf allen weißen Tasten"
             value={settings.showAllNames}
             onChange={(v) => update({ showAllNames: v })}
+          />
+          <Toggle
+            label="Fallende Noten im Rhythmusmodus"
+            value={settings.showFallingNotes}
+            onChange={(v) => update({ showFallingNotes: v })}
           />
         </section>
 

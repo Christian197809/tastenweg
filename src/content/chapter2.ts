@@ -88,14 +88,14 @@ export const chapter2: Chapter = {
         },
         {
           kind: 'play',
-          instruction: 'Teil 1: „Hänschen klein“',
+          instruction: 'Teil 1: „Hänschen klein, ging allein“',
           notes: seq('rechts', 'G4 E4 E4 F4 D4 D4', [5, 3, 3, 4, 2, 2]),
           view: rhView,
           demoBpm: 100,
         },
         {
           kind: 'play',
-          instruction: 'Teil 2: „ging allein“',
+          instruction: 'Teil 2: „in die weite Welt hinein“',
           notes: seq('rechts', 'C4 D4 E4 F4 G4 G4 G4', [1, 2, 3, 4, 5, 5, 5]),
           view: rhView,
           demoBpm: 100,

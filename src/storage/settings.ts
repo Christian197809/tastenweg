@@ -23,6 +23,10 @@ export interface Settings {
   showFingers: boolean;
   /** Notennamen auf allen weißen Tasten statt nur auf den Cs. */
   showAllNames: boolean;
+  /** Metronom-Klick über den Lautsprecher (genauer) oder das Klavier. */
+  metronomeTarget: SoundTarget;
+  /** Ansicht im Rhythmusmodus. */
+  showFallingNotes: boolean;
 }
 
 export const DEFAULT_CONTROL_KEYS: ControlKeys = { repeat: 21, next: 23, pause: 24 }; // A0, H0, C1
@@ -37,6 +41,8 @@ export function defaultSettings(): Settings {
     controlKeysEnabled: true,
     showFingers: true,
     showAllNames: true,
+    metronomeTarget: 'lautsprecher',
+    showFallingNotes: true,
   };
 }
 
@@ -59,6 +65,8 @@ export function normalizeSettings(raw: unknown): Settings {
     controlKeysEnabled: typeof raw.controlKeysEnabled === 'boolean' ? raw.controlKeysEnabled : true,
     showFingers: typeof raw.showFingers === 'boolean' ? raw.showFingers : true,
     showAllNames: typeof raw.showAllNames === 'boolean' ? raw.showAllNames : true,
+    metronomeTarget: raw.metronomeTarget === 'klavier' ? 'klavier' : 'lautsprecher',
+    showFallingNotes: typeof raw.showFallingNotes === 'boolean' ? raw.showFallingNotes : true,
   };
 }
 
