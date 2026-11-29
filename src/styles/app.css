@@ -209,3 +209,19 @@ input[type="range"].slider { width: min(420px, 100%); accent-color: var(--accent
 .pedal-row { display: flex; align-items: center; gap: 12px; }
 .pedal-bar { flex: 1; max-width: 320px; }
 .banner .btn { margin-left: auto; }
+
+/* ---------- Meilenstein 7: Aufnahme ---------- */
+.piano-roll { display: block; width: 100%; border-radius: var(--radius-sm); background: var(--fill-soft); }
+.rec-head { display: flex; align-items: center; gap: 14px; }
+.rec-head .t-metric { margin: 0; }
+.rec-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--fill-soft); }
+.rec-dot.is-on { background: var(--negative); animation: rec-pulse 1s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: .35; } }
+.rec-icon { width: 14px; height: 14px; border-radius: 50%; background: var(--negative); display: inline-block; }
+
+/* Schmale Bildschirme: Menü unten nur mit Icons (Beschriftung bleibt für Screenreader) */
+@media (max-width: 520px) {
+  .capsule a { flex: 1; min-width: 0; justify-content: center; padding: 6px 2px; }
+  .capsule a .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .capsule a svg { width: 22px; height: 22px; }
+}

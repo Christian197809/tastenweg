@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconTimer, IconNote, IconBook } from './icons';
+import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconTimer, IconNote, IconBook, IconMic } from './icons';
 
 const THEME_KEY = 'el-theme';
 
@@ -35,22 +35,25 @@ export function Header({ route }: { route: string }) {
       </a>
       <nav class="capsule glass" aria-label="Hauptnavigation">
         <a href="#/" aria-current={route === '/' ? 'page' : undefined}>
-          <IconMap /> Lernpfad
+          <IconMap /> <span class="nav-label">Lernpfad</span>
         </a>
         <a href="#/lieder" aria-current={route === '/lieder' || route.startsWith('/lied/') ? 'page' : undefined}>
-          <IconBook /> Lieder
+          <IconBook /> <span class="nav-label">Lieder</span>
         </a>
         <a href="#/notenlesen" aria-current={route === '/notenlesen' ? 'page' : undefined}>
-          <IconNote /> Noten lesen
+          <IconNote /> <span class="nav-label">Noten lesen</span>
+        </a>
+        <a href="#/aufnahmen" aria-current={route === '/aufnahmen' || route.startsWith('/aufnahme/') ? 'page' : undefined}>
+          <IconMic /> <span class="nav-label">Aufnahmen</span>
         </a>
         <a href="#/metronom" aria-current={route === '/metronom' ? 'page' : undefined}>
-          <IconTimer /> Metronom
+          <IconTimer /> <span class="nav-label">Metronom</span>
         </a>
         <a
           href="#/einstellungen"
           aria-current={route === '/einstellungen' || route === '/einrichtung' || route === '/midi-test' ? 'page' : undefined}
         >
-          <IconSettings /> Einstellungen
+          <IconSettings /> <span class="nav-label">Einstellungen</span>
         </a>
       </nav>
       <div class="actions">

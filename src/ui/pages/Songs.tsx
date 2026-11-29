@@ -175,6 +175,8 @@ export function SongPage({ id }: { id: string }) {
         actionRef={actionRef}
         extraControls={controls}
         onResult={(score) => progressStore.set((p) => recordSongResult(p, key, score))}
+        recordingTitle={song.title}
+        recordingSource={`lied:${key}`}
       />
     </div>
   );

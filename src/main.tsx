@@ -5,6 +5,7 @@ import './styles/app.css';
 import { App } from './ui/App';
 import { settingsStore } from './storage/settings';
 import { progressStore } from './storage/progress';
+import { recordingsStore } from './storage/recordings';
 import { initMidi } from './midi';
 import { startInputBus } from './input/inputBus';
 
@@ -15,7 +16,7 @@ async function start() {
     installFakeMidi();
   }
   registerSW({ immediate: true });
-  await Promise.all([settingsStore.load(), progressStore.load()]);
+  await Promise.all([settingsStore.load(), progressStore.load(), recordingsStore.load()]);
   void initMidi();
   startInputBus();
   render(<App />, document.getElementById('app')!);

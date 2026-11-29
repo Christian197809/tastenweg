@@ -21,6 +21,10 @@ import { settingsStore } from '../../storage/settings';
 import { Keyboard } from './Keyboard';
 import { FallingNotes, type FallingNote, type FallingState } from './FallingNotes';
 import { Score, type ScoreNoteState } from './Score';
+import { PianoRoll } from './PianoRoll';
+import { compareToTemplate, pairNotes, recordingDuration, type RecEvent, type RollNote } from '../../engine/recording';
+import { addRecording, defaultTitle, newId } from '../../storage/recordings';
+import { playEvents, stopPlayback } from '../../audio/playback';
 import { IconEar, IconPlay, IconRepeat } from './icons';
 import { fmtPercent } from '../nav';
 
@@ -46,9 +50,29 @@ interface Props {
   extraControls?: JSX.Element;
   /** Startwert fürs Tempo (0,5–1). */
   initialTempo?: number;
+  /** Titel für gespeicherte Aufnahmen. */
+  recordingTitle?: string;
+  /** Herkunft für gespeicherte Aufnahmen, z. B. „lied:ode:rechts“. */
+  recordingSource?: string;
 }
 
-export function RhythmStep({ step, onResult, actionRef, complete, notation, accompaniment: accIn, loop = false, extraControls, initialTempo = 1 }: Props) {
+export function RhythmStep({
+  step,
+  onResult,
+  actionRef,
+  complete,
+  notation,
+  accompaniment: accIn,
+  loop = false,
+  extraControls,
+  initialTempo = 1,
+  recordingTitle,
+  recordingSource,
+}: Props) {
+  const recEvents = useRef<RecEvent[]>([]);
+  const [showCompare, setShowCompare] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [listenStart, setListenStart] = useState<number | null>(null);
   const accompaniment = accIn ?? step.accompaniment ?? [];
   const loopRef = useRef(loop);
   loopRef.current = loop;
@@ -125,6 +149,10 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation, acco
     pedalMarksRef.current = step.notes.filter((x) => x.pedal).map((x) => x.beat * beatMs + delay);
     played.current = [];
     pedalEvents.current = [];
+    recEvents.current = [];
+    setSaved(null);
+    setListenStart(null);
+    stopPlayback();
     for (let b = -countIn; b < totalBeats; b++) click(begin + b * beatMs, ((b % bpb) + bpb) % bpb === 0);
     for (const x of accompaniment) {
       if (x.note !== null) playNote(x.note, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.95, velocity: 62 });
@@ -173,7 +201,11 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation, acco
   useEffect(
     () =>
       onNote((e) => {
-        if (e.type !== 'noteon' || phaseRef.current !== 'laeuft' || startAt === null) return;
+        if (phaseRef.current !== 'laeuft' || startAt === null) return;
+        // Für „Anhören“/„Vergleich“ alles mitschreiben (eine Schlaglänge Vorlauf)
+        const rt = e.time - startAt + beatMs;
+        recEvents.current.push(e.type === 'noteon' ? { t: rt, type: 'on', note: e.note, velocity: e.velocity } : { t: rt, type: 'off', note: e.note });
+        if (e.type !== 'noteon') return;
         played.current.push({ note: e.note, time: e.time - startAt, velocity: e.velocity });
         const idx = played.current.length - 1;
         const ev = evaluateRhythm(expectedRef.current, played.current, optsRef.current, performance.now() - startAt);
@@ -196,7 +228,10 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation, acco
     () =>
       onPedal((value, time) => {
         setPedalValue(value);
-        if (phaseRef.current === 'laeuft' && startAt !== null) pedalEvents.current.push({ time: time - startAt, value });
+        if (phaseRef.current === 'laeuft' && startAt !== null) {
+          pedalEvents.current.push({ time: time - startAt, value });
+          recEvents.current.push({ t: time - startAt + beatMs, type: 'pedal', value });
+        }
       }),
     [startAt],
   );
@@ -265,6 +300,25 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation, acco
   });
 
   const passed = evaluation ? evaluation.score >= RHYTHM_PASS : false;
+
+  /** Vorlage als Pianorolle, im selben Zeitraster wie die Aufnahme (eine Schlaglänge Vorlauf). */
+  const templateRoll = (): RollNote[] =>
+    step.notes.filter((x) => x.note !== null).map((x) => ({ note: x.note as number, time: x.beat * beatMs + beatMs, duration: x.duration * beatMs }));
+
+  const saveTake = (): string => {
+    const ev = recEvents.current.filter((e) => e.t >= 0);
+    const id = newId();
+    addRecording({
+      id,
+      title: defaultTitle(recordingTitle ?? step.instruction.slice(0, 40)),
+      createdAt: new Date().toISOString(),
+      durationMs: recordingDuration(ev),
+      events: ev,
+      source: recordingSource,
+      template: templateRoll(),
+    });
+    return id;
+  };
 
   return (
     <div class="stack-v rhythm-step">
@@ -352,6 +406,42 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation, acco
             </div>
           </div>
           <div class="t-body">{rhythmTip(evaluation)}</div>
+          {recEvents.current.some((e) => e.type === 'on') && (
+            <div class="button-row">
+              {listenStart !== null ? (
+                <button class="btn btn-sm glass" onClick={() => { stopPlayback(); setListenStart(null); }}>
+                  Stopp
+                </button>
+              ) : (
+                <button
+                  class="btn btn-sm glass"
+                  onClick={async () => {
+                    const { startAt: s0, done } = await playEvents(recEvents.current.filter((e) => e.t >= 0));
+                    setListenStart(s0);
+                    await done;
+                    setListenStart(null);
+                  }}
+                >
+                  Anhören
+                </button>
+              )}
+              <button class="btn btn-sm glass" onClick={() => setShowCompare((v) => !v)}>
+                {showCompare ? 'Vergleich ausblenden' : 'Mit Vorlage vergleichen'}
+              </button>
+              <button class="btn btn-sm glass" disabled={!!saved} onClick={() => setSaved(saveTake())}>
+                {saved ? 'Gespeichert' : 'Aufnahme speichern'}
+              </button>
+              {saved && <a class="btn btn-sm glass" href={`#/aufnahme/${saved}`}>Öffnen</a>}
+            </div>
+          )}
+          {showCompare && (
+            <PianoRoll
+              played={compareToTemplate(pairNotes(recEvents.current.filter((e) => e.t >= 0)), templateRoll())}
+              template={templateRoll()}
+              playheadStart={listenStart}
+              height={220}
+            />
+          )}
         </div>
       )}
 

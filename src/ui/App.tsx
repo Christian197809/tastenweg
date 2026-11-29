@@ -8,6 +8,7 @@ import { SettingsPage } from './pages/Settings';
 import { MetronomePage } from './pages/MetronomePage';
 import { TrainerPage } from './pages/Trainer';
 import { SongListPage, SongPage } from './pages/Songs';
+import { RecordingDetailPage, RecordingsPage } from './pages/Recordings';
 
 function currentRoute(): string {
   const h = location.hash.replace(/^#/, '');
@@ -20,6 +21,9 @@ function Page({ route }: { route: string }) {
   const song = /^\/lied\/([\w-]+)$/.exec(route);
   if (song) return <SongPage id={song[1]} />;
   if (route === '/lieder') return <SongListPage />;
+  const rec = /^\/aufnahme\/([\w-]+)$/.exec(route);
+  if (rec) return <RecordingDetailPage id={rec[1]} />;
+  if (route === '/aufnahmen') return <RecordingsPage />;
   if (route === '/midi-test') return <MidiTestPage />;
   if (route === '/einrichtung') return <SetupPage />;
   if (route === '/einstellungen') return <SettingsPage />;
