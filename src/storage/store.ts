@@ -7,6 +7,8 @@ import { kvGet, kvSet } from './db';
  */
 export interface Store<T> {
   readonly key: string;
+  /** Auf einen anderen Speicherschlüssel umschalten (z. B. anderes Profil) und laden. */
+  setKey(key: string): Promise<void>;
   get(): T;
   set(next: T | ((prev: T) => T)): void;
   replace(value: unknown): void;
@@ -14,13 +16,20 @@ export interface Store<T> {
   subscribe(cb: (v: T) => void): () => void;
 }
 
-export function createStore<T>(key: string, defaults: () => T, normalize: (raw: unknown) => T): Store<T> {
+export function createStore<T>(initialKey: string, defaults: () => T, normalize: (raw: unknown) => T): Store<T> {
+  let key = initialKey;
   let value = defaults();
   const subs = new Set<(v: T) => void>();
   const emit = () => subs.forEach((cb) => cb(value));
 
-  return {
-    key,
+  const store: Store<T> = {
+    get key() {
+      return key;
+    },
+    async setKey(next) {
+      key = next;
+      await store.load();
+    },
     get: () => value,
     set(next) {
       value = typeof next === 'function' ? (next as (p: T) => T)(value) : next;
@@ -42,6 +51,7 @@ export function createStore<T>(key: string, defaults: () => T, normalize: (raw: 
       return () => subs.delete(cb);
     },
   };
+  return store;
 }
 
 export function useStore<T>(store: Store<T>): T {

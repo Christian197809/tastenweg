@@ -11,6 +11,7 @@ import { Keyboard } from '../components/Keyboard';
 import { IconPlay, IconRepeat } from '../components/icons';
 import { describeKey, fmtPercent } from '../nav';
 import { usePracticeTimer } from '../practice';
+import { profileLocalKey } from '../../storage/profiles';
 
 /** Stufen des Notenlese-Trainers – vom Leichten zum Schweren. */
 const LEVELS: { id: string; label: string; clef: Clef | 'beide'; notes: string }[] = [
@@ -28,7 +29,7 @@ type Phase = 'bereit' | 'laeuft' | 'fertig';
 
 function loadBest(): Record<string, number> {
   try {
-    return JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}');
+    return JSON.parse(localStorage.getItem(profileLocalKey(BEST_KEY)) ?? '{}');
   } catch {
     return {};
   }
@@ -125,7 +126,7 @@ export function TrainerPage() {
       const next = { ...best, [levelId]: score };
       setBest(next);
       try {
-        localStorage.setItem(BEST_KEY, JSON.stringify(next));
+        localStorage.setItem(profileLocalKey(BEST_KEY), JSON.stringify(next));
       } catch {
         /* egal */
       }

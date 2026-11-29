@@ -1,4 +1,7 @@
 import { useState } from 'preact/hooks';
+import { useStore } from '../../storage/store';
+import { profilesStore } from '../../storage/profiles';
+import { Avatar } from '../pages/Profiles';
 import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconNote, IconBook, IconMic, IconToday } from './icons';
 
 const THEME_KEY = 'el-theme';
@@ -25,6 +28,8 @@ function ThemeToggle() {
 }
 
 export function Header({ route }: { route: string }) {
+  const profiles = useStore(profilesStore);
+  const me = profiles.list.find((p) => p.id === profiles.activeId);
   return (
     <header class="app-header">
       <a class="brand" href="#/">
@@ -51,12 +56,17 @@ export function Header({ route }: { route: string }) {
         </a>
         <a
           href="#/einstellungen"
-          aria-current={['/einstellungen', '/einrichtung', '/midi-test', '/metronom'].some((r) => route.startsWith(r)) ? 'page' : undefined}
+          aria-current={['/einstellungen', '/einrichtung', '/midi-test', '/metronom', '/benutzer'].some((r) => route.startsWith(r)) ? 'page' : undefined}
         >
           <IconSettings /> <span class="nav-label">Einstellungen</span>
         </a>
       </nav>
       <div class="actions">
+        {me && (
+          <a class="btn btn-icon glass avatar-btn" href="#/benutzer" aria-label={`Benutzer: ${me.name} – wechseln`} title={me.name}>
+            <Avatar profile={me} size="sm" />
+          </a>
+        )}
         <ThemeToggle />
       </div>
     </header>

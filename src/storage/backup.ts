@@ -1,6 +1,7 @@
 import { isObject } from './store';
 import { normalizeProgress, progressStore, type Progress } from './progress';
 import { normalizeSettings, settingsStore, type Settings } from './settings';
+import { activeProfile, pickPersonal } from './profiles';
 
 /**
  * Export/Import als JSON-Datei – wichtig, weil MIDIWeb Browser (iPad) und
@@ -38,15 +39,20 @@ export function parseBackup(text: string): BackupFile {
   };
 }
 
-export function backupFileName(now = new Date()): string {
-  return `tastenweg-sicherung-${now.toISOString().slice(0, 10)}.json`;
+export function backupFileName(now = new Date(), who = ''): string {
+  const slug = who
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `tastenweg-sicherung-${slug ? `${slug}-` : ''}${now.toISOString().slice(0, 10)}.json`;
 }
 
 /** Lädt die Sicherung als Datei herunter (bzw. öffnet das Teilen-Menü auf dem iPad). */
 export async function downloadBackup(): Promise<void> {
   const data = buildBackup(settingsStore.get(), progressStore.get());
   const text = JSON.stringify(data, null, 2);
-  const name = backupFileName();
+  const name = backupFileName(new Date(), activeProfile()?.name ?? '');
   const file = new File([text], name, { type: 'application/json' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare?.({ files: [file] }) && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) {
@@ -67,8 +73,11 @@ export async function downloadBackup(): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-/** Übernimmt eine Sicherung; die Geräteauswahl (MIDI-Ports) bleibt geräteabhängig. */
+/**
+ * Übernimmt eine Sicherung in den aktiven Benutzer: Fortschritt und persönliche
+ * Einstellungen. Geräte-Einstellungen (Klavier, Verzögerung, Klang) bleiben.
+ */
 export function applyBackup(b: BackupFile): void {
-  settingsStore.replace(b.settings);
+  settingsStore.set((s) => ({ ...s, ...pickPersonal(b.settings) }));
   progressStore.replace(b.progress);
 }

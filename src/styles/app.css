@@ -251,3 +251,21 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
   .capsule a svg { display: none; }
   .capsule a { padding: 0 12px; }
 }
+
+/* ---------- Benutzer ---------- */
+.avatar { display: inline-grid; place-items: center; border-radius: 50%; border: 3px solid var(--chart-1); background: var(--fill-soft); color: var(--ink); font-weight: 700; flex: none; letter-spacing: .02em; }
+.avatar-sm { width: 30px; height: 30px; font-size: 12px; border-width: 2px; }
+.avatar-md { width: 44px; height: 44px; font-size: 15px; }
+.avatar-lg { width: 96px; height: 96px; font-size: 34px; border-width: 4px; }
+.avatar-btn { text-decoration: none; }
+.picker { min-height: 80dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
+.picker .t-title { margin: 0; }
+.picker-grid { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; }
+.picker-card { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 220px; min-height: 220px; justify-content: center; cursor: pointer; color: var(--ink); font: inherit; }
+.picker-card:active { transform: scale(.98); }
+.picker-card .t-headline { margin: 0; font-size: 22px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.is-current-row { background: var(--fill-soft); border-radius: 14px; padding: 0 8px; margin: 0 -8px; }
+.inline-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.inline-form .field { flex: 1 1 200px; font-size: 16px; }
+@media (max-width: 720px) { .row-actions { flex-direction: column; } }

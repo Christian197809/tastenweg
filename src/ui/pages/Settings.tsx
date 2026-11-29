@@ -4,6 +4,7 @@ import { useStore } from '../../storage/store';
 import { DEFAULT_CONTROL_KEYS, settingsStore, type ControlKeys, type SoundTarget } from '../../storage/settings';
 import { defaultProgress, progressStore } from '../../storage/progress';
 import { applyBackup, BackupError, downloadBackup, parseBackup } from '../../storage/backup';
+import { activeProfile } from '../../storage/profiles';
 import { evenSequence, getSpeakerState, onSpeakerState, playSequence } from '../../audio/output';
 import { cancelCapture, captureNextKey } from '../../input/inputBus';
 import { IconPlay } from '../components/icons';
@@ -136,6 +137,16 @@ export function SettingsPage() {
           />
         </section>
 
+        <section class="glass card stack-v">
+          <h2 class="t-headline">Benutzer</h2>
+          <div class="t-body">Bis zu 3 Personen mit eigenem Fortschritt. Klavier, Verzögerung, Klang und Steuertasten gelten für alle.</div>
+          <div class="button-row">
+            <a class="btn glass" href="#/benutzer">
+              Benutzer verwalten
+            </a>
+          </div>
+        </section>
+
         <DataCard />
       </div>
     </>
@@ -236,7 +247,8 @@ function DataCard() {
   };
 
   const reset = () => {
-    if (!confirm('Fortschritt wirklich löschen? Sterne und Übungszeit gehen verloren. Das lässt sich nicht rückgängig machen.')) return;
+    const who = activeProfile()?.name ?? 'diesen Benutzer';
+    if (!confirm(`Fortschritt von „${who}“ wirklich löschen? Sterne und Übungszeit gehen verloren. Das lässt sich nicht rückgängig machen.`)) return;
     progressStore.set(defaultProgress());
     setMessage({ ok: true, text: 'Fortschritt zurückgesetzt.' });
   };
@@ -246,7 +258,7 @@ function DataCard() {
       <h2 class="t-headline">Daten</h2>
       <div class="t-caption">
         iPad (MIDIWeb Browser) und PC haben getrennte Speicher. Mit einer Sicherungsdatei nimmst du deinen Fortschritt
-        mit.
+        mit. Gesichert und geladen wird immer der Fortschritt des aktiven Benutzers.
       </div>
       <div class="button-row">
         <button class="btn glass" onClick={() => void downloadBackup()}>

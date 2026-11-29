@@ -11,6 +11,9 @@ import { SongListPage, SongPage } from './pages/Songs';
 import { RecordingDetailPage, RecordingsPage } from './pages/Recordings';
 import { TodayPage } from './pages/Today';
 import { StatsPage } from './pages/Stats';
+import { ProfilePicker, ProfilesPage } from './pages/Profiles';
+import { useStore } from '../storage/store';
+import { profilesStore } from '../storage/profiles';
 
 function currentRoute(): string {
   const h = location.hash.replace(/^#/, '');
@@ -45,6 +48,8 @@ function Page({ route: full }: { route: string }) {
       return <TrainerPage />;
     case '/statistik':
       return <StatsPage />;
+    case '/benutzer':
+      return <ProfilesPage />;
     default:
       return <TodayPage />;
   }
@@ -61,6 +66,21 @@ export function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
   const inLesson = route.startsWith('/lektion/');
+  // Mehrere Benutzer: beim Öffnen der App fragen, wer übt
+  const profiles = useStore(profilesStore);
+  const [chosen, setChosen] = useState(profiles.list.length <= 1);
+  if (!chosen && profiles.list.length > 1) {
+    return (
+      <div class="page">
+        <div class="glow glow-1" aria-hidden="true" />
+        <div class="glow glow-2" aria-hidden="true" />
+        <div class="glow glow-3" aria-hidden="true" />
+        <div class="container">
+          <ProfilePicker onChosen={() => setChosen(true)} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div class="page">

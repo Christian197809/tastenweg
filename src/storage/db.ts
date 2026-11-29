@@ -34,6 +34,14 @@ export async function kvSet<T>(key: string, value: T): Promise<void> {
   }
 }
 
+export async function kvDelete(key: string): Promise<void> {
+  try {
+    await (await db()).delete(STORE, key);
+  } catch (err) {
+    console.warn('IndexedDB: Löschen fehlgeschlagen', err);
+  }
+}
+
 /** Nur für Tests: Verbindung vergessen. */
 export function resetDbForTests(): void {
   dbPromise = null;

@@ -4,8 +4,7 @@ import './styles/electric-lime.css';
 import './styles/app.css';
 import { App } from './ui/App';
 import { settingsStore } from './storage/settings';
-import { progressStore } from './storage/progress';
-import { recordingsStore } from './storage/recordings';
+import { initProfiles } from './storage/profiles';
 import { initMidi } from './midi';
 import { startInputBus } from './input/inputBus';
 
@@ -16,7 +15,9 @@ async function start() {
     installFakeMidi();
   }
   registerSW({ immediate: true });
-  await Promise.all([settingsStore.load(), progressStore.load(), recordingsStore.load()]);
+  await settingsStore.load();
+  // Benutzerprofile: lädt Fortschritt, Aufnahmen und persönliche Einstellungen des aktiven Profils
+  await initProfiles();
   void initMidi();
   startInputBus();
   render(<App />, document.getElementById('app')!);
