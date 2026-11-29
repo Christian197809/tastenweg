@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "tastenweg-http",
+      "runtimeExecutable": ".tools/node/bin/node",
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "--mode", "http", "--port", "5174", "--strictPort"],
+      "port": 5174
+    }
+  ]
+}

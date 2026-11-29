@@ -1,0 +1,77 @@
+/* Tastenweg – App-Styles. Nur Variablen aus electric-lime.css verwenden. */
+
+body { font-size: 16px; }
+
+/* Leuchtflächen dürfen die Seite nicht seitlich verschiebbar machen (overflow hidden ist per Touch scrollbar). */
+.page { overflow-x: clip; }
+
+/* Kopfzeile */
+.app-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; min-height: 44px; }
+.brand-tile { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-accent); }
+.brand-name { font: 700 17px/1 var(--font-sans); }
+.actions { display: flex; gap: 8px; }
+
+/* Layout-Helfer */
+.stack-v { display: flex; flex-direction: column; gap: var(--space-3); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card .t-headline, .card h2 { margin: 0; }
+.card-wide { grid-column: 1 / -1; }
+.control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.control-row > .t-caption { min-width: 96px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn { text-decoration: none; }
+.btn:disabled { opacity: .45; cursor: not-allowed; filter: none; transform: none; }
+.segmented button:disabled { opacity: .5; cursor: not-allowed; }
+.segmented button { min-height: 40px; font-size: 14px; }
+.footer { padding: 8px 4px 0; }
+
+/* Formularfelder */
+.field-group { display: flex; flex-direction: column; gap: 6px; }
+select.field { width: 100%; font-size: 16px; appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-muted) 50%), linear-gradient(135deg, var(--ink-muted) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
+select.field option { color: var(--on-selected); background: var(--selected); }
+
+/* Listenzeilen */
+.row-tile { width: 40px; height: 40px; border-radius: 12px; background: var(--fill-soft); display: grid; place-items: center; flex: none; font-weight: 600; }
+.row-main { flex: 1; min-width: 0; }
+.row-main .t-label { overflow-wrap: anywhere; }
+
+/* Hinweise */
+.banner { padding: 14px 18px; border-radius: var(--radius-sm); background: var(--fill-soft); color: var(--ink); font-size: 15px; line-height: 22px; }
+.banner-warn { background: var(--warning-soft); color: var(--warning); }
+.empty-hint { padding: 14px 18px; border-radius: var(--radius-sm); background: var(--fill-soft); color: var(--ink-muted); font-size: 14px; }
+
+/* Balken (Velocity, Pedal) */
+.bar { height: 10px; border-radius: var(--radius-pill); background: var(--fill-soft); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--chart-1); transition: width .08s; }
+
+/* Protokoll */
+.log { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+.log-line { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--hairline); font-size: 14px; }
+.log-line:first-child { border-top: 0; }
+.log-line code { font: 500 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-muted); }
+
+/* Takt-Anzeige der Latenzmessung */
+.beat-display { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--fill-soft); }
+.beat-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--fill-soft); flex: none; }
+.beat-dot.is-on { background: var(--accent-line); animation: beat-flash .35s ease-out forwards; }
+@keyframes beat-flash { from { transform: scale(1.25); } to { transform: scale(1); opacity: .5; } }
+
+/* Klaviatur */
+.keyboard { position: relative; display: flex; height: clamp(90px, 16vw, 170px); border-radius: 10px; overflow: hidden; border: 1px solid var(--glass-border); background: var(--hairline); user-select: none; -webkit-user-select: none; }
+.key.white { position: relative; height: 100%; box-sizing: border-box; background: var(--glass-edge); border-right: 1px solid var(--hairline); border-radius: 0 0 4px 4px; transition: background .05s; }
+[data-theme="light"] .key.white { border-right-color: var(--fill-soft); box-shadow: inset 0 -1px 0 var(--hairline); }
+.key.black { position: absolute; top: 0; height: 62%; z-index: 1; background: var(--on-accent); border-radius: 0 0 3px 3px; box-shadow: inset 0 -3px 0 var(--glass-border); transition: background .05s; }
+.key.is-marked { background: var(--chart-2); }
+.key.is-down { background: var(--accent-line); }
+.key-label { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font: 600 clamp(7px, 1vw, 11px)/1 var(--font-sans); color: var(--ink-muted); pointer-events: none; }
+.key.is-down .key-label { color: var(--on-accent); }
+
+@media (max-width: 720px) {
+  .container { padding: 16px; }
+  .page-title h1 { font-size: 28px; line-height: 34px; }
+  .log-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .log-line code { grid-column: 1 / -1; }
+}
