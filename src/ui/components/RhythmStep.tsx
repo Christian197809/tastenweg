@@ -118,7 +118,9 @@ export function RhythmStep({
   const beatMs = 60000 / bpm;
   const countIn = (step.countInBars ?? 1) * bpb;
   const allNotes = [...step.notes, ...accompaniment];
-  const totalBeats = Math.ceil(Math.max(...allNotes.map((x) => x.beat + x.duration)) / bpb) * bpb;
+  const pickup = step.pickup ?? 0;
+  const endBeat = Math.max(...allNotes.map((x) => x.beat + x.duration));
+  const totalBeats = pickup + Math.ceil((endBeat - pickup) / bpb - 1e-9) * bpb;
 
   const lowHigh = useMemo(() => {
     if (step.view) return { low: step.view.low, high: step.view.high };
@@ -181,7 +183,7 @@ export function RhythmStep({
     setSaved(null);
     setListenStart(null);
     stopPlayback();
-    for (let b = -countIn; b < totalBeats; b++) click(begin + b * beatMs, ((b % bpb) + bpb) % bpb === 0);
+    for (let b = -countIn; b < totalBeats; b++) click(begin + b * beatMs, ((((b - pickup) % bpb) + bpb) % bpb) === 0);
     for (const x of accompaniment) {
       if (x.note !== null) playNote(x.note, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.95, velocity: 62 });
     }
@@ -393,6 +395,9 @@ export function RhythmStep({
           <div class="glass card score-card">
             <Score
               beatsPerBar={bpb}
+              keySig={step.key}
+              preferFlats={step.preferFlats}
+              pickup={pickup}
               notes={[
                 ...step.notes.map((x, i) => {
                   const st = fallingNotes[i].state;
@@ -427,6 +432,7 @@ export function RhythmStep({
             previewMs={phase === 'auswertung' ? totalBeats * beatMs * 0.25 : -countIn * beatMs * 0.5}
             beatMs={beatMs}
             beatsPerBar={bpb}
+            barOffset={pickup}
           />
         )}
         {beatLabel && (

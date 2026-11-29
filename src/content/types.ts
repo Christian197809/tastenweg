@@ -4,6 +4,9 @@
  * Noten werden lesbar mit n('C4'), n('Fis3') usw. angegeben (MIDI 60 = C4).
  */
 
+import type { KeySig } from '../midi/spelling';
+export type { KeySig };
+
 export type Hand = 'rechts' | 'links';
 export type Finger = 1 | 2 | 3 | 4 | 5;
 
@@ -56,6 +59,15 @@ export type Step =
       options: string[];
       answer: number;
       explain?: string;
+      /** Noten, die zur Frage angezeigt werden (z. B. ein Intervall). */
+      notes?: number[];
+      clef?: 'treble' | 'bass';
+      key?: KeySig;
+      /** Noten gleichzeitig zeigen/spielen (Akkord) statt nacheinander. */
+      chord?: boolean;
+      /** Knopf „Anhören“ anbieten; bei hideNotes nur hören, nicht sehen (Gehörbildung). */
+      playable?: boolean;
+      hideNotes?: boolean;
     }
   | {
       kind: 'find';
@@ -81,6 +93,8 @@ export type Step =
       showNames?: boolean;
       /** Immer als Notenschrift zeigen (Blattspiel). */
       notation?: boolean;
+      key?: KeySig;
+      preferFlats?: boolean;
     }
   | {
       /** Anschlag kalibrieren: ganz leise und ganz laut spielen. */
@@ -101,6 +115,8 @@ export type Step =
       count: number;
       clef?: 'treble' | 'bass';
       view?: KeyboardView;
+      key?: KeySig;
+      preferFlats?: boolean;
     }
   | {
       kind: 'rhythm';
@@ -119,6 +135,10 @@ export type Step =
       even?: boolean;
       /** Lautstärkeverläufe: von Schlag bis Schlag (einschließlich) lauter oder leiser werden. */
       hairpins?: { from: number; to: number; dir: 'cresc' | 'dim' }[];
+      key?: KeySig;
+      preferFlats?: boolean;
+      /** Auftakt: so viele Schläge vor dem ersten vollen Takt (Schlag 0 = Beginn des Auftakts). */
+      pickup?: number;
     };
 
 export interface Lesson {

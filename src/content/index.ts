@@ -7,6 +7,11 @@ import { chapter6 } from './chapter6';
 import { chapter7 } from './chapter7';
 import { chapter8 } from './chapter8';
 import { chapter9 } from './chapter9';
+import { chapter10 } from './chapter10';
+import { chapter11 } from './chapter11';
+import { chapter12 } from './chapter12';
+import { chapter13 } from './chapter13';
+import { chapter14 } from './chapter14';
 import type { Chapter, Lesson } from './types';
 
 export const chapters: Chapter[] = [
@@ -19,6 +24,11 @@ export const chapters: Chapter[] = [
   chapter7,
   chapter8,
   chapter9,
+  chapter10,
+  chapter11,
+  chapter12,
+  chapter13,
+  chapter14,
 ];
 
 /** Alle Lektionen in Lernreihenfolge. */

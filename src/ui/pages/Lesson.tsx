@@ -347,6 +347,29 @@ function StepBody({
     return (
       <div class="stack-v">
         <h2 class="step-title">{step.question}</h2>
+        {step.notes && !step.hideNotes && (
+          <div class="quiz-score">
+            <Score
+              notes={step.chord ? step.notes.map((n) => ({ note: n, beat: 0, duration: 4 })) : step.notes.map((n) => ({ note: n }))}
+              clef={step.clef}
+              keySig={step.key}
+              timeSignature={false}
+              scale={1.8}
+            />
+          </div>
+        )}
+        {step.notes && step.playable && (
+          <div class="button-row">
+            <button
+              class="btn glass"
+              onClick={() =>
+                void playSequence(step.notes!.map((n, i) => ({ note: n, time: step.chord ? 0 : i * 700, durationMs: step.chord ? 1500 : 650 })))
+              }
+            >
+              <IconEar /> Anhören
+            </button>
+          </div>
+        )}
         <div class="quiz-options">
           {step.options.map((o, i) => {
             const wrong = run.step.wrongOptions.includes(i);
@@ -387,7 +410,7 @@ function StepBody({
         </div>
         {target !== undefined && (
           <div class="read-note">
-            <Score notes={[{ note: target, state: run.step.complete ? 'done' : 'normal' }]} clef={step.clef} scale={2.2} />
+            <Score notes={[{ note: target, state: run.step.complete ? 'done' : 'normal' }]} clef={step.clef} keySig={step.key} preferFlats={step.preferFlats} scale={2.2} />
           </div>
         )}
       </div>
@@ -429,6 +452,8 @@ function StepBody({
       <h2 class="step-title">{step.instruction}</h2>
       {notation && (
         <Score
+          keySig={step.key}
+          preferFlats={step.preferFlats}
           notes={step.notes.map((x, i) => ({
             note: x.note,
             staff: x.hand === 'links' ? 'bass' : x.hand === 'rechts' ? 'treble' : undefined,

@@ -33,6 +33,8 @@ interface Props {
   lookaheadMs?: number;
   /** Zeitpunkte, nach denen das Pedal gewechselt werden soll. */
   pedalMarks?: number[];
+  /** Auftakt: Taktstriche um so viele Schläge verschoben. */
+  barOffset?: number;
 }
 
 /** Position einer Taste als Anteil der Breite – gleiche Formel wie in Keyboard. */
@@ -114,7 +116,8 @@ export function FallingNotes(props: Props) {
       for (let b = firstBeat; b <= lastBeat; b++) {
         const y = hitY - (b * p.beatMs - now) * pxPerMs;
         if (y < 0 || y > hitY) continue;
-        const isBar = ((b % p.beatsPerBar) + p.beatsPerBar) % p.beatsPerBar === 0;
+        const bb = b - (p.barOffset ?? 0);
+        const isBar = ((bb % p.beatsPerBar) + p.beatsPerBar) % p.beatsPerBar === 0;
         ctx.fillStyle = isBar ? colors.bar : colors.line;
         ctx.fillRect(0, Math.round(y), w, isBar ? 1.5 : 1);
       }

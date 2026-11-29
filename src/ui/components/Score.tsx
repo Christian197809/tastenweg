@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { isBlackKey } from '../../midi/notes';
+import { accidentalFor, spell, type KeySig } from '../../midi/spelling';
 
 /**
  * Notenschrift mit VexFlow (wird erst bei Bedarf geladen, ca. 1 MB inkl. Notenschrift-Font).
@@ -31,6 +31,12 @@ interface Props {
   notes: ScoreNote[];
   clef?: Clef;
   beatsPerBar?: number;
+  /** Tonart (Vorzeichen am Zeilenanfang). */
+  keySig?: KeySig;
+  /** Schwarze Tasten als b statt # schreiben (z. B. Es statt Dis). */
+  preferFlats?: boolean;
+  /** Auftakt: so viele Schläge vor dem ersten vollen Takt. */
+  pickup?: number;
   /** Vergrößerung (Standard passt sich der Breite an). */
   scale?: number;
   /** Taktangabe zeichnen (nur mit Dauern). */
@@ -79,7 +85,7 @@ function colors() {
   return { ink: v('--ink'), current: v('--chart-2'), done: v('--positive'), wrong: v('--negative'), faint: v('--ink-faint') };
 }
 
-export function Score({ notes, clef, beatsPerBar = 4, scale, timeSignature = true }: Props) {
+export function Score({ notes, clef, beatsPerBar = 4, scale, timeSignature = true, keySig = 'C', preferFlats = false, pickup = 0 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [vf, setVf] = useState<VF | null>(null);
   const [width, setWidth] = useState(0);
@@ -104,11 +110,11 @@ export function Score({ notes, clef, beatsPerBar = 4, scale, timeSignature = tru
     if (!vf || !el || width < 50) return;
     el.innerHTML = '';
     try {
-      draw(vf, el, notes, clef ?? autoClef(notes.map((n) => n.note)), beatsPerBar, width, scale, timeSignature);
+      draw(vf, el, notes, clef ?? autoClef(notes.map((n) => n.note)), beatsPerBar, width, scale, timeSignature, keySig, preferFlats, pickup);
     } catch (err) {
       console.warn('Notenschrift konnte nicht gezeichnet werden', err);
     }
-  }, [vf, width, notes, clef, beatsPerBar, scale, timeSignature, themeTick]);
+  }, [vf, width, notes, clef, beatsPerBar, scale, timeSignature, themeTick, keySig, preferFlats, pickup]);
 
   return (
     <div class="score" ref={ref} role="img" aria-label="Notenschrift">
@@ -117,17 +123,32 @@ export function Score({ notes, clef, beatsPerBar = 4, scale, timeSignature = tru
   );
 }
 
-type Item = { kind: 'note'; n: ScoreNote } | { kind: 'rest'; beats: number };
+type Item = { kind: 'note'; n: ScoreNote; chord: ScoreNote[]; beats: number; tie: boolean } | { kind: 'rest'; beats: number };
 
-/** Noten eines Systems in Takte aufteilen; Lücken werden mit Pausen gefüllt. */
-function toMeasures(notes: ScoreNote[], beatsPerBar: number, totalBeats: number): Item[][] {
+const PIECES = [4, 3, 2, 1.5, 1, 0.5, 0.25];
+
+/** Dauer in darstellbare Notenwerte zerlegen (z. B. 2,5 → 2 + 0,5). */
+export function splitDuration(d: number): number[] {
+  const out: number[] = [];
+  let rest = d;
+  while (rest > 1e-6) {
+    const p = PIECES.find((x) => x <= rest + 1e-6) ?? 0.25;
+    out.push(p);
+    rest -= p;
+  }
+  return out;
+}
+
+/**
+ * Noten eines Systems in Takte aufteilen. Lücken werden mit Pausen gefüllt,
+ * Noten über den Taktstrich werden geteilt und mit Haltebogen verbunden.
+ */
+export function toMeasures(notes: ScoreNote[], beatsPerBar: number, totalBeats: number, pickup = 0): Item[][] {
   const measures: Item[][] = [];
   let current: Item[] = [];
-  let inBar = 0;
+  let inBar = pickup > 0 ? beatsPerBar - pickup : 0;
   let pos = 0;
-  const push = (it: Item, beats: number) => {
-    current.push(it);
-    inBar += beats;
+  const closeIfFull = () => {
     if (inBar >= beatsPerBar - 1e-6) {
       measures.push(current);
       current = [];
@@ -139,15 +160,38 @@ function toMeasures(notes: ScoreNote[], beatsPerBar: number, totalBeats: number)
     while (gap > 1e-6) {
       const room = beatsPerBar - inBar;
       const r = Math.min(gap, room, inBar === 0 && gap >= beatsPerBar ? beatsPerBar : gap >= 2 && inBar % 2 === 0 ? 2 : 1);
-      push({ kind: 'rest', beats: r }, r);
+      current.push({ kind: 'rest', beats: r });
+      inBar += r;
       gap -= r;
       pos += r;
+      closeIfFull();
     }
   };
-  for (const n of [...notes].sort((a, b) => (a.beat ?? 0) - (b.beat ?? 0))) {
+  // Gleichzeitige Noten gleicher Dauer werden zu einem Akkord
+  const sorted = [...notes].sort((a, b) => (a.beat ?? 0) - (b.beat ?? 0) || a.note - b.note);
+  const groups: ScoreNote[][] = [];
+  for (const x of sorted) {
+    const g = groups[groups.length - 1];
+    if (g && Math.abs((g[0].beat ?? 0) - (x.beat ?? 0)) < 1e-6 && Math.abs(g[0].duration! - x.duration!) < 1e-6) g.push(x);
+    else groups.push([x]);
+  }
+  for (const chord of groups) {
+    const n = chord[0];
+    if ((n.beat ?? pos) < pos - 1e-6) continue; // überlappende Stimmen innerhalb eines Systems: nicht darstellbar
     rest(n.beat ?? pos);
-    push({ kind: 'note', n }, n.duration!);
-    pos = (n.beat ?? pos) + n.duration!;
+    let remaining = n.duration!;
+    while (remaining > 1e-6) {
+      const chunk = Math.min(remaining, beatsPerBar - inBar);
+      const pieces = splitDuration(chunk);
+      pieces.forEach((p, i) => {
+        const last = i === pieces.length - 1 && remaining - chunk <= 1e-6;
+        current.push({ kind: 'note', n, chord, beats: p, tie: !last });
+        inBar += p;
+      });
+      remaining -= chunk;
+      pos += chunk;
+      closeIfFull();
+    }
   }
   rest(totalBeats);
   if (current.length) measures.push(current);
@@ -163,8 +207,11 @@ function draw(
   width: number,
   scaleIn: number | undefined,
   timeSignatureIn: boolean,
+  keySig: KeySig,
+  preferFlats: boolean,
+  pickup: number,
 ) {
-  const { Renderer, Stave, StaveNote, Voice, Formatter, Accidental, Beam, StaveConnector } = vf;
+  const { Renderer, Stave, StaveNote, Voice, Formatter, Accidental, Beam, StaveConnector, StaveTie } = vf;
   const c = colors();
   const s = scaleIn ?? (width > 900 ? 1.6 : width > 600 ? 1.4 : 1.15);
 
@@ -180,13 +227,16 @@ function draw(
   const grand = staves.length > 1;
   // Klaviersatz braucht doppelt so viel Höhe – etwas kleiner zeichnen
   const sc = grand ? Math.min(s, 1.3) : s;
-  const total = Math.ceil(Math.max(...notes.map((n) => (n.beat ?? 0) + n.duration!)) / beatsPerBar - 1e-9) * beatsPerBar;
-  const perStaff = staves.map((st) => toMeasures(notes.filter((n) => staffOf(n) === st), beatsPerBar, total));
+  const pu = timed ? pickup : 0;
+  const end = Math.max(...notes.map((n) => (n.beat ?? 0) + n.duration!));
+  const total = Math.ceil((end + (beatsPerBar - pu) % beatsPerBar) / beatsPerBar - 1e-9) * beatsPerBar - ((beatsPerBar - pu) % beatsPerBar);
+  const perStaff = staves.map((st) => toMeasures(notes.filter((n) => staffOf(n) === st), beatsPerBar, total, pu));
   const measureCount = Math.max(...perStaff.map((m) => m.length));
 
   const logicalW = width / sc;
   const left = grand ? 22 : 5;
-  const firstExtra = 70 + (timeSignature ? 30 : 0);
+  const keyCount = { C: 0, Am: 0, G: 1, Em: 1, F: 1, Dm: 1, D: 2, Bb: 2 }[keySig] ?? 0;
+  const firstExtra = 70 + (timeSignature ? 30 : 0) + keyCount * 12;
   const measureW = (mi: number, first: boolean) => {
     const count = Math.max(...perStaff.map((m) => m[mi]?.length ?? 1));
     return Math.max(timed ? 120 : 200, count * (timed ? 46 : 52)) + (first ? firstExtra : 0);
@@ -218,6 +268,9 @@ function draw(
   const colorOf = (st?: ScoreNoteState) =>
     st === 'current' ? c.current : st === 'done' ? c.done : st === 'wrong' ? c.wrong : st === 'begleitung' ? c.faint : c.ink;
 
+  // Haltebögen: Noten-Teile, die mit dem nächsten verbunden sind
+  const tieChain: { sn: InstanceType<VF['StaveNote']>; tie: boolean; row: number }[] = [];
+
   rows.forEach((r, ri) => {
     const natural = r.map((mi, i) => measureW(mi, i === 0));
     const sum = natural.reduce((a, b) => a + b, 0);
@@ -229,6 +282,7 @@ function draw(
         const stave = new Stave(x, ri * rowH + si * staffGap, w);
         if (i === 0) {
           stave.addClef(st);
+          if (keySig !== 'C' && keySig !== 'Am') stave.addKeySignature(keySig);
           if (ri === 0 && timeSignature) stave.addTimeSignature(`${beatsPerBar}/4`);
         }
         if (!timed) stave.setEndBarType(vf.Barline.type.NONE);
@@ -242,6 +296,7 @@ function draw(
       }
 
       const voices: InstanceType<VF['Voice']>[] = [];
+      const shown = new Map<string, string>();
       const allBeams: InstanceType<VF['Beam']>[] = [];
       staves.forEach((st, si) => {
         const items = perStaff[si][mi] ?? [{ kind: 'rest' as const, beats: beatsPerBar }];
@@ -250,10 +305,19 @@ function draw(
             return new StaveNote({ keys: [st === 'bass' ? 'd/3' : 'b/4'], duration: `${durCode(it.beats)}r`, clef: st });
           }
           const n = it.n;
-          const code = durCode(n.duration!);
-          const sn = new StaveNote({ keys: [vfKey(n.note)], duration: code, clef: st, autoStem: true });
+          const code = durCode(it.beats);
+          const sps = it.chord.map((c) => spell(c.note, keySig, preferFlats));
+          const sn = new StaveNote({ keys: sps.map((sp) => `${sp.letter}${sp.acc}/${sp.octave}`), duration: code, clef: st, autoStem: true });
           if (code.endsWith('d')) vf.Dot.buildAndAttach([sn], { all: true });
-          if (isBlackKey(n.note)) sn.addModifier(new Accidental('#'), 0);
+          // Vorzeichen nur, wenn nicht in der Tonart und nicht schon im Takt gesetzt
+          sps.forEach((sp, ki) => {
+            const need = accidentalFor(sp, keySig);
+            const memKey = `${sp.letter}${sp.octave}`;
+            const prior = shown.get(memKey);
+            if (prior !== undefined ? prior !== (sp.acc || 'n') : need) sn.addModifier(new Accidental(sp.acc === '' ? 'n' : sp.acc), ki);
+            shown.set(memKey, sp.acc || 'n');
+          });
+          tieChain.push({ sn, tie: it.tie, row: ri });
           if (n.staccato) sn.addModifier(new vf.Articulation('a.').setPosition(vf.Modifier.Position.ABOVE), 0);
           const marks = [n.dyn, n.text, n.pedal ? 'Ped.' : null].filter(Boolean).join(' ');
           if (marks) {
@@ -279,4 +343,18 @@ function draw(
       x += w;
     });
   });
+
+  // Haltebögen zeichnen (je Stimme ist die Reihenfolge der Teile erhalten)
+  for (let k = 0; k < tieChain.length - 1; k++) {
+    const a = tieChain[k];
+    if (!a.tie) continue;
+    const b = tieChain.slice(k + 1).find((x) => x.sn.getKeys()[0] === a.sn.getKeys()[0]);
+    if (!b) continue;
+    if (a.row === b.row) {
+      new StaveTie({ firstNote: a.sn, lastNote: b.sn, firstIndexes: [0], lastIndexes: [0] }).setContext(ctx).draw();
+    } else {
+      new StaveTie({ firstNote: a.sn, lastNote: null, firstIndexes: [0], lastIndexes: [0] }).setContext(ctx).draw();
+      new StaveTie({ firstNote: null, lastNote: b.sn, firstIndexes: [0], lastIndexes: [0] }).setContext(ctx).draw();
+    }
+  }
 }
