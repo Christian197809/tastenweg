@@ -113,6 +113,9 @@ export function SettingsPage() {
             <a class="btn glass" href="#/midi-test">
               MIDI-Test
             </a>
+            <a class="btn glass" href="#/metronom">
+              Metronom
+            </a>
           </div>
         </section>
 

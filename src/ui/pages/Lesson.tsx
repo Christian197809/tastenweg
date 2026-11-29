@@ -27,7 +27,9 @@ import { evenSequence, playSequence, stopAll } from '../../audio/output';
 import { noteName } from '../../midi/notes';
 import { useStore } from '../../storage/store';
 import { settingsStore } from '../../storage/settings';
-import { addPracticeSeconds, progressStore, recordLessonResult } from '../../storage/progress';
+import { markDailyDone, progressStore, recordLessonResult } from '../../storage/progress';
+import { dailyLesson } from '../../engine/daily';
+import { usePracticeTimer } from '../practice';
 import { Keyboard } from '../components/Keyboard';
 import { Illustration } from '../components/Illustration';
 import { IconArrowRight, IconClose, IconEar, IconPause, IconRepeat, IconStar } from '../components/icons';
@@ -37,21 +39,33 @@ import { describeKey, fmtPercent, navigate } from '../nav';
 const DEFAULT_VIEW: KeyboardView = { low: 48, high: 84 };
 const AUTO_ADVANCE_MS = 1300;
 
-export function LessonPage({ id }: { id: string }) {
+export function LessonPage({ id, fromDaily = false }: { id: string; fromDaily?: boolean }) {
+  const progress = useStore(progressStore);
   const found = findLesson(id);
-  if (!found) {
+  const daily = found ? null : dailyLesson(progress, id);
+  if (!found && !daily) {
     return (
       <section class="glass card stack-v">
         <h2 class="t-headline">Lektion nicht gefunden</h2>
-        <a class="btn glass" href="#/">Zum Lernpfad</a>
+        <a class="btn glass" href={fromDaily ? '#/' : '#/lernpfad'}>
+          {fromDaily ? 'Zur Tagesübung' : 'Zum Lernpfad'}
+        </a>
       </section>
     );
   }
   // key: bei Wechsel der Lektion alles neu starten
-  return <LessonRunner key={id} lesson={found.lesson} chapterTitle={found.chapter.title} chapterNo={found.chapter.number} index={found.index} />;
+  if (daily) return <LessonRunner key={id} lesson={daily} headline="Tagesübung" fromDaily />;
+  return (
+    <LessonRunner
+      key={id}
+      lesson={found!.lesson}
+      headline={`Kapitel ${found!.chapter.number} · ${found!.chapter.title} · Lektion ${found!.index + 1}`}
+      fromDaily={fromDaily}
+    />
+  );
 }
 
-function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Lesson; chapterTitle: string; chapterNo: number; index: number }) {
+function LessonRunner({ lesson, headline, fromDaily }: { lesson: Lesson; headline: string; fromDaily: boolean }) {
   const settings = useStore(settingsStore);
   const [run, setRun] = useState<RunState>(startRun);
   const [paused, setPaused] = useState(false);
@@ -111,34 +125,29 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
   useEffect(() => () => stopAll(), []);
 
   // Übungszeit mitzählen (nur ohne Pause und bei sichtbarer Seite)
-  useEffect(() => {
-    let seconds = 0;
-    const tick = setInterval(() => {
-      if (!blockedRef.current && document.visibilityState === 'visible') seconds += 5;
-      if (seconds >= 30) {
-        const add = seconds;
-        seconds = 0;
-        progressStore.set((p) => addPracticeSeconds(p, add));
-      }
-    }, 5000);
-    return () => {
-      clearInterval(tick);
-      if (seconds > 0) progressStore.set((p) => addPracticeSeconds(p, seconds));
-    };
-  }, []);
+  usePracticeTimer(!blocked);
 
   // Ergebnis speichern
   const result = useMemo(() => (run.finished ? runResult(run) : null), [run.finished]);
   useEffect(() => {
     if (!result) return;
-    progressStore.set((p) => recordLessonResult(p, lesson.id, result.stars, result.accuracy, run.mistakes));
+    if (lesson.id.startsWith('heute-')) {
+      // Eigens erzeugte Übung der Tagesübung: nur als erledigt markieren
+      progressStore.set((p) => markDailyDone(p, (it) => (it.lesson as Lesson | undefined)?.id === lesson.id));
+      return;
+    }
+    progressStore.set((p) => {
+      const q = recordLessonResult(p, lesson.id, result.stars, result.accuracy, run.mistakes);
+      return result.stars >= 1 ? markDailyDone(q, (it) => it.lessonId === lesson.id) : q;
+    });
   }, [result]);
 
-  const next = nextLesson(lesson.id);
+  const next = fromDaily ? null : nextLesson(lesson.id);
   const goNext = () => {
     if (run.finished) {
-      if (result && result.stars >= 1 && next) navigate(`/lektion/${next.id}`);
-      else if (result && result.stars >= 1) navigate('/');
+      if (result && result.stars >= 1 && fromDaily) navigate('/');
+      else if (result && result.stars >= 1 && next) navigate(`/lektion/${next.id}`);
+      else if (result && result.stars >= 1) navigate('/lernpfad');
       else retryLesson();
       return;
     }
@@ -181,23 +190,21 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
   const keys = settings.controlKeys;
 
   if (run.finished && result) {
-    return <ResultView lesson={lesson} result={result} hasNext={!!next} onRetry={retryLesson} onNext={goNext} />;
+    return <ResultView lesson={lesson} result={result} hasNext={!!next} fromDaily={fromDaily} onRetry={retryLesson} onNext={goNext} />;
   }
 
   return (
     <div class="lesson stack-v">
       <div class="lesson-head">
         <div class="stack-v lesson-title">
-          <span class="t-micro">
-            Kapitel {chapterNo} · {chapterTitle} · Lektion {index + 1}
-          </span>
+          <span class="t-micro">{headline}</span>
           <h1 class="t-title">{lesson.title}</h1>
         </div>
         <div class="actions">
           <button class="btn btn-icon glass" aria-label="Pause" onClick={() => setPaused(true)}>
             <IconPause />
           </button>
-          <a class="btn btn-icon glass" aria-label="Lektion verlassen" href="#/">
+          <a class="btn btn-icon glass" aria-label="Lektion verlassen" href={fromDaily ? '#/' : '#/lernpfad'}>
             <IconClose />
           </a>
         </div>
@@ -295,8 +302,8 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
               <button class="btn btn-primary" onClick={() => setPaused(false)}>
                 Weiter üben
               </button>
-              <a class="btn glass" href="#/">
-                Zum Lernpfad
+              <a class="btn glass" href={fromDaily ? '#/' : '#/lernpfad'}>
+                {fromDaily ? 'Zur Tagesübung' : 'Zum Lernpfad'}
               </a>
             </div>
             {settings.controlKeysEnabled && <div class="t-micro">Am Klavier: {describeKey(keys.next)} = weiter üben</div>}
@@ -512,10 +519,12 @@ function ResultView(props: {
   lesson: Lesson;
   result: ReturnType<typeof runResult>;
   hasNext: boolean;
+  fromDaily: boolean;
   onRetry: () => void;
   onNext: () => void;
 }) {
-  const { lesson, result, hasNext, onRetry, onNext } = props;
+  const { lesson, result, hasNext, fromDaily, onRetry, onNext } = props;
+  const nextLabel = fromDaily ? 'Zurück zur Tagesübung' : hasNext ? 'Nächste Lektion' : 'Zum Lernpfad';
   const keys = settingsStore.get().controlKeys;
   const passed = result.stars >= 1;
   return (
@@ -542,19 +551,21 @@ function ResultView(props: {
       {!passed && <div class="t-micro">Ab 60 % Genauigkeit (1 Stern) wird die nächste Lektion frei.</div>}
       <div class="button-row">
         <button class="btn btn-primary" onClick={passed ? onNext : onRetry}>
-          {passed ? (hasNext ? 'Nächste Lektion' : 'Zum Lernpfad') : 'Nochmal versuchen'} <IconArrowRight />
+          {passed ? nextLabel : 'Nochmal versuchen'} <IconArrowRight />
         </button>
         {passed && (
           <button class="btn glass" onClick={onRetry}>
             <IconRepeat /> Nochmal
           </button>
         )}
-        <a class="btn glass" href="#/">
-          Zum Lernpfad
-        </a>
+        {!fromDaily && (
+          <a class="btn glass" href="#/lernpfad">
+            Zum Lernpfad
+          </a>
+        )}
       </div>
       <div class="t-micro">
-        Am Klavier: {describeKey(keys.next)} = {passed ? (hasNext ? 'nächste Lektion' : 'Lernpfad') : 'nochmal'} · {describeKey(keys.repeat)} = nochmal
+        Am Klavier: {describeKey(keys.next)} = {passed ? nextLabel.toLowerCase() : 'nochmal'} · {describeKey(keys.repeat)} = nochmal
       </div>
     </section>
   );

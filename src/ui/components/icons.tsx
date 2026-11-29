@@ -156,6 +156,13 @@ export const IconMic = () => (
   </Icon>
 );
 
+export const IconToday = () => (
+  <Icon>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4" />
+  </Icon>
+);
+
 export const IconClose = () => (
   <Icon>
     <path d="M6 6l12 12M18 6 6 18" />

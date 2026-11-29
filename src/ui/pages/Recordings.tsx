@@ -12,6 +12,7 @@ import { PianoRoll } from '../components/PianoRoll';
 import { IconPlay, IconStop } from '../components/icons';
 import { describeKey, navigate } from '../nav';
 import { useWakeLock } from '../wakeLock';
+import { usePracticeTimer } from '../practice';
 
 export function RecordingsPage() {
   const list = useStore(recordingsStore);
@@ -26,6 +27,7 @@ export function RecordingsPage() {
   const recRef = useRef(false);
   const metro = useRef<Metronome | null>(null);
   useWakeLock(recording);
+  usePracticeTimer(recording);
 
   useEffect(() => {
     const offN = onNote((e) => {

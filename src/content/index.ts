@@ -5,16 +5,8 @@ import { chapter4 } from './chapter4';
 import { chapter5 } from './chapter5';
 import { chapter6 } from './chapter6';
 import { chapter7 } from './chapter7';
+import { chapter8 } from './chapter8';
 import type { Chapter, Lesson } from './types';
-
-const soon = (number: number, title: string, summary: string): Chapter => ({
-  id: `k${number}`,
-  number,
-  title,
-  summary,
-  lessons: [],
-  comingSoon: true,
-});
 
 export const chapters: Chapter[] = [
   chapter1,
@@ -24,7 +16,7 @@ export const chapters: Chapter[] = [
   chapter5,
   chapter6,
   chapter7,
-  soon(8, 'Weiter geht’s', 'Positionswechsel, Tonleiter, Akkorde'),
+  chapter8,
 ];
 
 /** Alle Lektionen in Lernreihenfolge. */

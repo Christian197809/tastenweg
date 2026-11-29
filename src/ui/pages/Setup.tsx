@@ -331,7 +331,7 @@ function Done() {
         <a class="btn btn-primary" href={`#/lektion/${allLessons[0].id}`}>
           Erste Lektion starten <IconArrowRight />
         </a>
-        <a class="btn glass" href="#/">
+        <a class="btn glass" href="#/lernpfad">
           Zum Lernpfad
         </a>
       </div>

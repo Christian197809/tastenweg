@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconTimer, IconNote, IconBook, IconMic } from './icons';
+import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconNote, IconBook, IconMic, IconToday } from './icons';
 
 const THEME_KEY = 'el-theme';
 
@@ -34,24 +34,24 @@ export function Header({ route }: { route: string }) {
         <span class="brand-name">Tastenweg</span>
       </a>
       <nav class="capsule glass" aria-label="Hauptnavigation">
-        <a href="#/" aria-current={route === '/' ? 'page' : undefined}>
+        <a href="#/" aria-current={route === '/' || route.startsWith('/statistik') ? 'page' : undefined}>
+          <IconToday /> <span class="nav-label">Heute</span>
+        </a>
+        <a href="#/lernpfad" aria-current={route.startsWith('/lernpfad') || route.startsWith('/lektion/') ? 'page' : undefined}>
           <IconMap /> <span class="nav-label">Lernpfad</span>
         </a>
-        <a href="#/lieder" aria-current={route === '/lieder' || route.startsWith('/lied/') ? 'page' : undefined}>
+        <a href="#/lieder" aria-current={route.startsWith('/lieder') || route.startsWith('/lied/') ? 'page' : undefined}>
           <IconBook /> <span class="nav-label">Lieder</span>
         </a>
-        <a href="#/notenlesen" aria-current={route === '/notenlesen' ? 'page' : undefined}>
+        <a href="#/notenlesen" aria-current={route.startsWith('/notenlesen') ? 'page' : undefined}>
           <IconNote /> <span class="nav-label">Noten lesen</span>
         </a>
-        <a href="#/aufnahmen" aria-current={route === '/aufnahmen' || route.startsWith('/aufnahme/') ? 'page' : undefined}>
+        <a href="#/aufnahmen" aria-current={route.startsWith('/aufnahme') ? 'page' : undefined}>
           <IconMic /> <span class="nav-label">Aufnahmen</span>
-        </a>
-        <a href="#/metronom" aria-current={route === '/metronom' ? 'page' : undefined}>
-          <IconTimer /> <span class="nav-label">Metronom</span>
         </a>
         <a
           href="#/einstellungen"
-          aria-current={route === '/einstellungen' || route === '/einrichtung' || route === '/midi-test' ? 'page' : undefined}
+          aria-current={['/einstellungen', '/einrichtung', '/midi-test', '/metronom'].some((r) => route.startsWith(r)) ? 'page' : undefined}
         >
           <IconSettings /> <span class="nav-label">Einstellungen</span>
         </a>

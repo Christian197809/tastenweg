@@ -4,7 +4,8 @@ import { songParts, view, type HandChoice, type Step } from '../../content/types
 import { useControlAction, type ControlAction } from '../../input/inputBus';
 import { useStore } from '../../storage/store';
 import { settingsStore } from '../../storage/settings';
-import { progressStore, recordSongResult } from '../../storage/progress';
+import { markDailyDone, progressStore, recordSongResult } from '../../storage/progress';
+import { usePracticeTimer } from '../practice';
 import { RhythmStep } from '../components/RhythmStep';
 import { IconArrowRight } from '../components/icons';
 import { fmtPercent } from '../nav';
@@ -54,7 +55,7 @@ export function SongListPage() {
   );
 }
 
-export function SongPage({ id }: { id: string }) {
+export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: boolean }) {
   const song = findSong(id);
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
@@ -64,6 +65,7 @@ export function SongPage({ id }: { id: string }) {
   const [loop, setLoop] = useState(false);
   const actionRef = useRef<((a: ControlAction) => boolean) | null>(null);
   useWakeLock(true);
+  usePracticeTimer(true);
   useControlAction((a) => void actionRef.current?.(a), []);
 
   const parts = useMemo(() => {
@@ -160,8 +162,8 @@ export function SongPage({ id }: { id: string }) {
         </div>
         <div class="actions">
           {best !== undefined && <span class="chip">Bestwert {fmtPercent(best)}</span>}
-          <a class="btn glass" href="#/lieder">
-            Alle Lieder
+          <a class="btn glass" href={fromDaily ? '#/' : '#/lieder'}>
+            {fromDaily ? 'Zur Tagesübung' : 'Alle Lieder'}
           </a>
         </div>
       </div>
@@ -174,7 +176,12 @@ export function SongPage({ id }: { id: string }) {
         complete={false}
         actionRef={actionRef}
         extraControls={controls}
-        onResult={(score) => progressStore.set((p) => recordSongResult(p, key, score))}
+        onResult={(score) =>
+          progressStore.set((p) => {
+            const q = recordSongResult(p, key, score);
+            return score >= 0.6 ? markDailyDone(q, (it) => it.songId === song.id) : q;
+          })
+        }
         recordingTitle={song.title}
         recordingSource={`lied:${key}`}
       />

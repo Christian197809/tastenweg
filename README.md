@@ -5,6 +5,17 @@ Läuft auf dem iPad im **MIDIWeb Browser** und am PC in Chrome/Edge.
 
 **Live:** https://christian197809.github.io/tastenweg/
 
+## Was die App kann
+
+- **Heute:** Tagesübung (~15 Min.) aus Aufwärmen, Wiederholung fälliger Lektionen (Spaced Repetition),
+  schwachen Noten, neuer Lektion und Lied; Tage in Folge, Minuten heute
+- **Lernpfad:** 8 Kapitel – Grundlagen, Erste Töne, Rhythmus, Noten lesen, Beide Hände,
+  Dynamik & Pedal, Erste Stücke, Weiter geht’s (Tonleiter, Akkorde, Begleitmuster)
+- **Übungsmodi:** Wartemodus, Rhythmusmodus mit Metronom (Ton, Timing, Dynamik, Pedal),
+  fallende Noten oder Notenschrift, Tempo 50–100 %, Vorspielen, Begleitmodus
+- **Liederbuch:** 4 gemeinfreie Lieder, Hand/Abschnitt/Schleife wählbar
+- **Notenlese-Trainer**, **Aufnahmen** mit Vergleich zur Vorlage, **Metronom**, **Statistik**
+
 ## Auf dem iPad öffnen
 
 1. ES520 per USB-C-auf-USB-B-Kabel mit dem iPad verbinden (Buchse „USB to Host“ am Klavier).

@@ -5,6 +5,32 @@ export interface LessonProgress {
   bestAccuracy: number; // 0–1
   attempts: number;
   lastPlayed: string; // ISO-Datum
+  /** Wiederholung (Spaced Repetition): Abstand in Tagen und nächster Termin (YYYY-MM-DD). */
+  interval: number;
+  due: string;
+  /** Sterne beim letzten Durchgang (nicht das Bestergebnis). */
+  lastStars: number;
+}
+
+/** Eine Tagesübung: geplante Bausteine und was davon erledigt ist. */
+export interface DailyPlan {
+  date: string;
+  items: DailyItem[];
+}
+
+export interface DailyItem {
+  id: string;
+  kind: 'aufwaermen' | 'wiederholung' | 'noten' | 'neu' | 'lied';
+  title: string;
+  detail: string;
+  minutes: number;
+  /** Lektion aus dem Lernpfad … */
+  lessonId?: string;
+  /** … oder ein Lied aus dem Liederbuch … */
+  songId?: string;
+  /** … oder eine eigens erzeugte Übung (als Lektion gespeichert). */
+  lesson?: unknown;
+  done: boolean;
 }
 
 export interface Progress {
@@ -15,10 +41,11 @@ export interface Progress {
   noteMistakes: Record<string, number>;
   /** Liederbuch: bestes Ergebnis je „liedId:hand:abschnitt“ (0–1). */
   songs: Record<string, number>;
+  daily: DailyPlan | null;
 }
 
 export function defaultProgress(): Progress {
-  return { lessons: {}, practice: {}, noteMistakes: {}, songs: {} };
+  return { lessons: {}, practice: {}, noteMistakes: {}, songs: {}, daily: null };
 }
 
 function numRecord(raw: unknown): Record<string, number> {
@@ -39,16 +66,70 @@ export function normalizeProgress(raw: unknown): Progress {
         bestAccuracy: typeof v.bestAccuracy === 'number' ? Math.max(0, Math.min(1, v.bestAccuracy)) : 0,
         attempts: typeof v.attempts === 'number' ? Math.max(0, Math.round(v.attempts)) : 0,
         lastPlayed: typeof v.lastPlayed === 'string' ? v.lastPlayed : new Date(0).toISOString(),
+        interval: typeof v.interval === 'number' && v.interval >= 1 ? Math.round(v.interval) : 1,
+        due: typeof v.due === 'string' ? v.due : todayKey(),
+        lastStars: typeof v.lastStars === 'number' ? v.lastStars : typeof v.stars === 'number' ? v.stars : 0,
       };
     }
   }
   p.practice = numRecord(raw.practice);
   p.noteMistakes = numRecord(raw.noteMistakes);
+  if (isObject(raw.daily) && typeof raw.daily.date === 'string' && Array.isArray(raw.daily.items)) {
+    p.daily = {
+      date: raw.daily.date,
+      items: raw.daily.items.filter(isObject).map((it) => ({
+        id: String(it.id),
+        kind: (['aufwaermen', 'wiederholung', 'noten', 'neu', 'lied'].includes(String(it.kind)) ? it.kind : 'neu') as DailyItem['kind'],
+        title: String(it.title ?? ''),
+        detail: String(it.detail ?? ''),
+        minutes: typeof it.minutes === 'number' ? it.minutes : 3,
+        lessonId: typeof it.lessonId === 'string' ? it.lessonId : undefined,
+        songId: typeof it.songId === 'string' ? it.songId : undefined,
+        lesson: it.lesson,
+        done: it.done === true,
+      })),
+    };
+  }
   p.songs = Object.fromEntries(Object.entries(numRecord(raw.songs)).map(([k, v]) => [k, Math.min(1, v)]));
   return p;
 }
 
 export const progressStore = createStore<Progress>('progress', defaultProgress, normalizeProgress);
+
+/**
+ * Wiederholungsabstand (vereinfachtes Leitner-System):
+ * 3 Sterne → Abstand verdoppeln, 2 Sterne → gleich lassen, sonst morgen wieder.
+ */
+export function nextInterval(prev: number | undefined, stars: number): number {
+  const p = prev ?? 1;
+  if (stars >= 3) return Math.min(60, Math.max(2, p * 2));
+  if (stars === 2) return Math.max(1, p);
+  return 1;
+}
+
+export function addDays(d: Date, days: number): string {
+  const x = new Date(d);
+  x.setDate(x.getDate() + days);
+  return todayKey(x);
+}
+
+/** Tage in Folge mit mindestens `minSeconds` Übung (heute zählt, sobald geübt wurde). */
+export function streakDays(practice: Record<string, number>, today = new Date(), minSeconds = 60): number {
+  let streak = 0;
+  const d = new Date(today);
+  if ((practice[todayKey(d)] ?? 0) < minSeconds) d.setDate(d.getDate() - 1);
+  while ((practice[todayKey(d)] ?? 0) >= minSeconds) {
+    streak++;
+    d.setDate(d.getDate() - 1);
+  }
+  return streak;
+}
+
+export function markDailyDone(p: Progress, match: (it: DailyItem) => boolean, today = todayKey()): Progress {
+  if (!p.daily || p.daily.date !== today) return p;
+  if (!p.daily.items.some((it) => !it.done && match(it))) return p;
+  return { ...p, daily: { ...p.daily, items: p.daily.items.map((it) => (match(it) ? { ...it, done: true } : it)) } };
+}
 
 export function todayKey(d = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -65,6 +146,7 @@ export function recordLessonResult(
   now = new Date(),
 ): Progress {
   const prev = p.lessons[lessonId];
+  const interval = nextInterval(prev?.interval, stars);
   const noteMistakes = { ...p.noteMistakes };
   for (const [note, n] of Object.entries(mistakes)) noteMistakes[note] = (noteMistakes[note] ?? 0) + n;
   return {
@@ -77,6 +159,9 @@ export function recordLessonResult(
         bestAccuracy: Math.max(prev?.bestAccuracy ?? 0, accuracy),
         attempts: (prev?.attempts ?? 0) + 1,
         lastPlayed: now.toISOString(),
+        interval,
+        due: addDays(now, interval),
+        lastStars: stars,
       },
     },
   };

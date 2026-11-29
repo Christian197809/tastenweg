@@ -225,3 +225,29 @@ input[type="range"].slider { width: min(420px, 100%); accent-color: var(--accent
   .capsule a .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .capsule a svg { width: 22px; height: 22px; }
 }
+
+/* ---------- Meilenstein 8: Heute & Statistik ---------- */
+.today-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }
+.today-hero-text { flex: 1 1 260px; gap: 4px; }
+.today-hero .t-metric { margin: 0; }
+.today-hero .ring text { font-size: 18px; }
+.minutes-chart { position: relative; display: flex; align-items: stretch; gap: 6px; height: 200px; padding-top: 10px; border-bottom: 1px solid var(--hairline); }
+.minutes-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; background: none; border: 0; padding: 0 0 4px; cursor: pointer; border-radius: 8px; position: relative; }
+.minutes-col.is-selected { background: var(--fill-soft); }
+.minutes-bar { display: block; width: min(28px, 70%); min-height: 2px; background: var(--chart-1); border-radius: 4px 4px 0 0; }
+.minutes-label { margin-bottom: -22px; position: absolute; bottom: 0; transform: translateY(100%); }
+.minutes-chart { margin-bottom: 24px; }
+.minutes-goal { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--chart-3); pointer-events: none; }
+.minutes-goal .t-micro { position: absolute; right: 0; top: -18px; }
+.chapter-progress { gap: 6px; }
+details summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+
+/* Kopfzeile auf iPad-Breite einzeilig halten */
+@media (min-width: 721px) and (max-width: 1060px) {
+  .brand-name { display: none; }
+  .capsule a { padding: 0 11px; gap: 6px; }
+}
+@media (min-width: 721px) and (max-width: 940px) {
+  .capsule a svg { display: none; }
+  .capsule a { padding: 0 12px; }
+}

@@ -5,6 +5,7 @@ import { settingsStore, type SoundTarget } from '../../storage/settings';
 import { useControlAction } from '../../input/inputBus';
 import { IconPlay, IconStop } from '../components/icons';
 import { describeKey } from '../nav';
+import { usePracticeTimer } from '../practice';
 
 const METRO_KEY = 'tw-metronom';
 
@@ -23,6 +24,7 @@ export function MetronomePage() {
   const [running, setRunning] = useState(false);
   const [beat, setBeat] = useState(-1);
   const metro = useRef<Metronome | null>(null);
+  usePracticeTimer(running);
   if (!metro.current) metro.current = new Metronome((b) => setBeat(b));
 
   useEffect(() => () => metro.current?.stop(), []);

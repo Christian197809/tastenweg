@@ -10,6 +10,7 @@ import { Score, type Clef } from '../components/Score';
 import { Keyboard } from '../components/Keyboard';
 import { IconPlay, IconRepeat } from '../components/icons';
 import { describeKey, fmtPercent } from '../nav';
+import { usePracticeTimer } from '../practice';
 
 /** Stufen des Notenlese-Trainers – vom Leichten zum Schweren. */
 const LEVELS: { id: string; label: string; clef: Clef | 'beide'; notes: string }[] = [
@@ -51,6 +52,7 @@ export function TrainerPage() {
   const [best, setBest] = useState(loadBest);
   const times = useRef<number[]>([]);
   const shownAt = useRef(0);
+  usePracticeTimer(phase === 'laeuft');
   const level = LEVELS.find((l) => l.id === levelId)!;
   const pool = level.notes.split(' ').map(n);
   const target = targets[pos];

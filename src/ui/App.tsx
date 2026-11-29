@@ -9,27 +9,45 @@ import { MetronomePage } from './pages/MetronomePage';
 import { TrainerPage } from './pages/Trainer';
 import { SongListPage, SongPage } from './pages/Songs';
 import { RecordingDetailPage, RecordingsPage } from './pages/Recordings';
+import { TodayPage } from './pages/Today';
+import { StatsPage } from './pages/Stats';
 
 function currentRoute(): string {
   const h = location.hash.replace(/^#/, '');
   return h || '/';
 }
 
-function Page({ route }: { route: string }) {
+function Page({ route: full }: { route: string }) {
+  const [route, query] = full.split('?');
+  const fromDaily = new URLSearchParams(query ?? '').has('heute');
   const lesson = /^\/lektion\/([\w-]+)$/.exec(route);
-  if (lesson) return <LessonPage id={lesson[1]} />;
+  if (lesson) return <LessonPage id={lesson[1]} fromDaily={fromDaily} />;
   const song = /^\/lied\/([\w-]+)$/.exec(route);
-  if (song) return <SongPage id={song[1]} />;
-  if (route === '/lieder') return <SongListPage />;
+  if (song) return <SongPage id={song[1]} fromDaily={fromDaily} />;
   const rec = /^\/aufnahme\/([\w-]+)$/.exec(route);
   if (rec) return <RecordingDetailPage id={rec[1]} />;
-  if (route === '/aufnahmen') return <RecordingsPage />;
-  if (route === '/midi-test') return <MidiTestPage />;
-  if (route === '/einrichtung') return <SetupPage />;
-  if (route === '/einstellungen') return <SettingsPage />;
-  if (route === '/metronom') return <MetronomePage />;
-  if (route === '/notenlesen') return <TrainerPage />;
-  return <StartPage />;
+  switch (route) {
+    case '/lernpfad':
+      return <StartPage />;
+    case '/lieder':
+      return <SongListPage />;
+    case '/aufnahmen':
+      return <RecordingsPage />;
+    case '/midi-test':
+      return <MidiTestPage />;
+    case '/einrichtung':
+      return <SetupPage />;
+    case '/einstellungen':
+      return <SettingsPage />;
+    case '/metronom':
+      return <MetronomePage />;
+    case '/notenlesen':
+      return <TrainerPage />;
+    case '/statistik':
+      return <StatsPage />;
+    default:
+      return <TodayPage />;
+  }
 }
 
 export function App() {
