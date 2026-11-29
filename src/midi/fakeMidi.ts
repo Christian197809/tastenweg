@@ -39,8 +39,12 @@ export function installFakeMidi(): void {
     onstatechange: null as null | (() => void),
     sysexEnabled: false,
   };
-  const emit = (data: number[]) =>
-    input.onmidimessage?.({ data: new Uint8Array(data), timeStamp: performance.now() });
+  // Wie ein echter Browser: dasselbe Event geht an addEventListener und onmidimessage.
+  const emit = (data: number[]) => {
+    const ev = Object.assign(new Event('midimessage'), { data: new Uint8Array(data) });
+    input.dispatchEvent(ev);
+    input.onmidimessage?.(ev as unknown as { data: Uint8Array; timeStamp: number });
+  };
 
   (navigator as unknown as { requestMIDIAccess: () => Promise<unknown> }).requestMIDIAccess = () =>
     Promise.resolve(access);

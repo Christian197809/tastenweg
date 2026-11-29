@@ -7,6 +7,7 @@ import { computeLatency, isReliable, type LatencyResult } from '../../midi/laten
 import { scheduleClick, getAudioContext } from '../../audio/click';
 import { Keyboard } from '../components/Keyboard';
 import { IconPlay, IconStop, IconTimer } from '../components/icons';
+import { WebMidiProvider, type ReceiveMode } from '../../midi/webMidiProvider';
 
 const fmt = (n: number, digits = 0) =>
   n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -60,6 +61,7 @@ export function MidiTestPage() {
         <LiveCard live={live} />
         <LatencyCard midi={midi} />
         <RawLogCard live={live} />
+        {midi instanceof WebMidiProvider && <DiagnosticsCard midi={midi} />}
       </div>
     </>
   );
@@ -554,5 +556,85 @@ function LatencyResultView({ r }: { r: LatencyResult }) {
       </div>
       <div class="t-micro num">Einzelwerte: {r.offsets.map((o) => signed(o)).join(' · ')} ms</div>
     </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Diagnose (für den MIDIWeb Browser auf dem iPad)
+
+const MODES: { id: ReceiveMode; label: string }[] = [
+  { id: 'listener', label: 'addEventListener' },
+  { id: 'property', label: 'onmidimessage' },
+  { id: 'beide', label: 'Beide' },
+];
+
+function DiagnosticsCard({ midi }: { midi: WebMidiProvider }) {
+  const [, setTick] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const [sysexWanted, setSysexWanted] = useState(midi.getDiagnostics().sysex);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const d = midi.getDiagnostics();
+  const input = midi.getSelectedInput();
+  const output = midi.getSelectedOutput();
+
+  const report = [
+    `Tastenweg ${__APP_VERSION__} (${__BUILD_TIME__})`,
+    `Empfangsmethode: ${d.receiveMode} · SysEx: ${d.sysex ? 'an' : 'aus'} · API: ${d.nativeApi ? 'nativ' : 'nachgerüstet'}`,
+    `Eingang: ${input ? `${input.name} (${input.connected ? 'verbunden' : 'getrennt'})` : 'keiner'}`,
+    `Ausgang: ${output ? `${output.name} (${output.connected ? 'verbunden' : 'getrennt'})` : 'keiner'}`,
+    `Eingangsobjekt: ${d.inputClass} · addEventListener: ${d.inputHasAddEventListener ? 'ja' : 'nein'}`,
+    `Nachrichten: ${d.messagesTotal} (davon Active Sensing ${d.activeSensingTotal}) · Bindungen: ${d.bindCount} · statechange: ${d.statechangeCount}`,
+    `Browser: ${d.userAgent}`,
+  ].join('\n');
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* Zwischenablage nicht erlaubt – Text bleibt sichtbar */
+    }
+  };
+
+  return (
+    <section class="glass card stack-v">
+      <h2 class="t-headline">Diagnose</h2>
+      <div class="t-caption">
+        Kommt beim Spielen nichts an, probier hier nacheinander die Empfangsmethoden aus und spiel nach jedem Wechsel ein
+        paar Töne.
+      </div>
+      <div class="control-row">
+        <span class="t-caption">Empfang über</span>
+        <div class="segmented glass" role="group" aria-label="Empfangsmethode">
+          {MODES.map((m) => (
+            <button key={m.id} aria-pressed={d.receiveMode === m.id} onClick={() => midi.setReceiveMode(m.id)}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="control-row">
+        <span class="t-caption">SysEx anfordern</span>
+        <div class="segmented glass" role="group" aria-label="SysEx anfordern">
+          <button aria-pressed={!sysexWanted} onClick={() => { midi.setSysex(false); setSysexWanted(false); }}>Aus</button>
+          <button aria-pressed={sysexWanted} onClick={() => { midi.setSysex(true); setSysexWanted(true); }}>An</button>
+        </div>
+        {sysexWanted !== d.sysex && (
+          <button class="btn btn-sm glass" onClick={() => location.reload()}>
+            Neu laden
+          </button>
+        )}
+      </div>
+      <pre class="diag num">{report}</pre>
+      <div class="button-row">
+        <button class="btn glass" onClick={copy}>
+          {copied ? 'Kopiert' : 'Diagnose kopieren'}
+        </button>
+      </div>
+    </section>
   );
 }

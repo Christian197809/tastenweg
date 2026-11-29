@@ -11,6 +11,8 @@ import type {
 const STORE_IN = 'tw-midi-input';
 const STORE_OUT = 'tw-midi-output';
 const STORE_TS = 'tw-midi-output-timestamps';
+const STORE_MODE = 'tw-midi-receive-mode';
+const STORE_SYSEX = 'tw-midi-sysex';
 const PREFERRED = /kawai|es\s?520/i;
 const POLL_MS = 1500;
 
@@ -37,12 +39,52 @@ function saveRemembered(key: string, value: Remembered | null): void {
   }
 }
 
-function loadFlag(key: string): boolean {
+function loadFlag(key: string, fallback = true): boolean {
   try {
-    return localStorage.getItem(key) !== 'aus';
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v !== 'aus';
   } catch {
-    return true;
+    return fallback;
   }
+}
+
+function saveFlag(key: string, on: boolean): void {
+  try {
+    localStorage.setItem(key, on ? 'an' : 'aus');
+  } catch {
+    /* egal */
+  }
+}
+
+/**
+ * Wie der Listener am Eingang hängt. Der MIDIWeb Browser (iPad) liefert Eingänge
+ * offenbar nur an addEventListener('midimessage') – wie die funktionierende
+ * Referenzseite arachsys.github.io/webmidi. Deshalb ist das der Standard.
+ */
+export type ReceiveMode = 'listener' | 'property' | 'beide';
+
+export interface MidiDiagnostics {
+  receiveMode: ReceiveMode;
+  sysex: boolean;
+  nativeApi: boolean;
+  userAgent: string;
+  inputClass: string;
+  inputHasAddEventListener: boolean;
+  messagesTotal: number;
+  activeSensingTotal: number;
+  bindCount: number;
+  lastBind: number | null;
+  statechangeCount: number;
+}
+
+function loadMode(): ReceiveMode {
+  try {
+    const v = localStorage.getItem(STORE_MODE);
+    if (v === 'listener' || v === 'property' || v === 'beide') return v;
+  } catch {
+    /* egal */
+  }
+  return 'listener';
 }
 
 function toInfo(port: MIDIPort): MidiPortInfo {
@@ -82,6 +124,11 @@ export class WebMidiProvider implements MidiProvider {
   /** Der MIDIInput, an dem unser Listener gerade hängt. */
   private boundInput: MIDIInput | null = null;
   private useTimestamps = loadFlag(STORE_TS);
+  private receiveMode: ReceiveMode = loadMode();
+  private sysex = loadFlag(STORE_SYSEX, false);
+  private readonly listener = (e: Event) => this.handleMessage(e as MIDIMessageEvent);
+  private seen = new WeakSet<Event>();
+  private diag = { messagesTotal: 0, activeSensingTotal: 0, bindCount: 0, lastBind: null as number | null, statechangeCount: 0 };
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private pollHandle: ReturnType<typeof setInterval> | null = null;
   private lastSignature = '';
@@ -101,8 +148,8 @@ export class WebMidiProvider implements MidiProvider {
       return;
     }
     try {
-      // Kein SysEx anfordern: das würde zusätzliche Berechtigungsabfragen auslösen.
-      this.access = await navigator.requestMIDIAccess({ sysex: false });
+      // SysEx nur auf Wunsch (Diagnose): im Chrome löst es eine strengere Abfrage aus.
+      this.access = await navigator.requestMIDIAccess({ sysex: this.sysex });
     } catch (err) {
       this.status = {
         state: 'verweigert',
@@ -112,7 +159,12 @@ export class WebMidiProvider implements MidiProvider {
       return;
     }
     this.status = { state: 'bereit' };
-    this.access.onstatechange = () => this.refresh();
+    const onState = () => {
+      this.diag.statechangeCount++;
+      this.refresh();
+    };
+    if (typeof this.access.addEventListener === 'function') this.access.addEventListener('statechange', onState);
+    else this.access.onstatechange = onState;
     // Manche Browser-Erweiterungen (z. B. auf iOS) melden Änderungen nicht zuverlässig –
     // deshalb zusätzlich regelmäßig nachsehen.
     this.pollHandle = setInterval(() => this.refresh(), POLL_MS);
@@ -176,15 +228,46 @@ export class WebMidiProvider implements MidiProvider {
 
   setUseOutputTimestamps(on: boolean): void {
     this.useTimestamps = on;
-    try {
-      localStorage.setItem(STORE_TS, on ? 'an' : 'aus');
-    } catch {
-      /* egal */
-    }
+    saveFlag(STORE_TS, on);
   }
 
   getUseOutputTimestamps(): boolean {
     return this.useTimestamps;
+  }
+
+  getReceiveMode(): ReceiveMode {
+    return this.receiveMode;
+  }
+
+  setReceiveMode(mode: ReceiveMode): void {
+    this.unbindInput();
+    this.receiveMode = mode;
+    try {
+      localStorage.setItem(STORE_MODE, mode);
+    } catch {
+      /* egal */
+    }
+    this.refresh(true);
+  }
+
+  /** Wirkt erst nach dem Neuladen der Seite. */
+  setSysex(on: boolean): void {
+    this.sysex = on;
+    saveFlag(STORE_SYSEX, on);
+  }
+
+  getDiagnostics(): MidiDiagnostics {
+    const input = this.boundInput as (MIDIInput & object) | null;
+    const native = /\[native code\]/.test(String(navigator.requestMIDIAccess ?? ''));
+    return {
+      receiveMode: this.receiveMode,
+      sysex: this.sysex,
+      nativeApi: native,
+      userAgent: navigator.userAgent,
+      inputClass: input ? (Object.getPrototypeOf(input)?.constructor?.name ?? typeof input) : '–',
+      inputHasAddEventListener: !!input && typeof input.addEventListener === 'function',
+      ...this.diag,
+    };
   }
 
   send(data: number[], atTime?: number): void {
@@ -276,28 +359,54 @@ export class WebMidiProvider implements MidiProvider {
     }
   }
 
-  /** Hängt den Listener direkt an den gewählten MIDIInput (input.onmidimessage). */
+  /** Hängt den Listener direkt an den gewählten MIDIInput. */
   private bindInput(): void {
     const target =
       this.access && this.inputSel ? (this.access.inputs.get(this.inputSel.id) ?? null) : null;
     const usable = target && target.state === 'connected' ? target : null;
-    if (usable === this.boundInput && usable?.onmidimessage) return;
+    // Gleiches Objekt wie bisher: nichts tun (nicht bei jedem Polling neu binden).
+    if (usable === this.boundInput) return;
 
     this.unbindInput();
     if (!usable) return;
-    usable.onmidimessage = (e) => this.handleMessage(e as MIDIMessageEvent);
+    const mode = this.receiveMode;
+    if ((mode === 'listener' || mode === 'beide') && typeof usable.addEventListener === 'function') {
+      usable.addEventListener('midimessage', this.listener);
+    }
+    if (mode === 'property' || mode === 'beide' || typeof usable.addEventListener !== 'function') {
+      usable.onmidimessage = this.listener;
+    }
     // Manche Implementierungen öffnen den Port erst nach explizitem open().
-    usable.open?.().catch(() => undefined);
+    try {
+      void usable.open?.()?.catch?.(() => undefined);
+    } catch {
+      /* egal */
+    }
     this.boundInput = usable;
+    this.diag.bindCount++;
+    this.diag.lastBind = performance.now();
   }
 
   private unbindInput(): void {
-    if (this.boundInput) this.boundInput.onmidimessage = null;
+    const old = this.boundInput;
+    if (old) {
+      try {
+        old.removeEventListener?.('midimessage', this.listener);
+        if (old.onmidimessage === this.listener) old.onmidimessage = null;
+      } catch {
+        /* egal */
+      }
+    }
     this.boundInput = null;
   }
 
   private handleMessage(e: MIDIMessageEvent): void {
+    // Bei Modus „beide“ kommt dasselbe Event zweimal an.
+    if (this.seen.has(e)) return;
+    this.seen.add(e);
     if (!e.data) return;
+    this.diag.messagesTotal++;
+    if (e.data[0] === 0xfe) this.diag.activeSensingTotal++;
     const received = performance.now();
     let time = received;
     let source: TimestampSource = 'empfang';
