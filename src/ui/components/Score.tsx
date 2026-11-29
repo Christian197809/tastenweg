@@ -21,6 +21,10 @@ export interface ScoreNote {
   dyn?: 'p' | 'mf' | 'f';
   /** „Ped.“ unter die Note schreiben. */
   pedal?: boolean;
+  /** Staccato-Punkt. */
+  staccato?: boolean;
+  /** Zusätzlicher Text unter der Note (z. B. „cresc.“). */
+  text?: string;
 }
 
 interface Props {
@@ -250,7 +254,8 @@ function draw(
           const sn = new StaveNote({ keys: [vfKey(n.note)], duration: code, clef: st, autoStem: true });
           if (code.endsWith('d')) vf.Dot.buildAndAttach([sn], { all: true });
           if (isBlackKey(n.note)) sn.addModifier(new Accidental('#'), 0);
-          const marks = [n.dyn, n.pedal ? 'Ped.' : null].filter(Boolean).join(' ');
+          if (n.staccato) sn.addModifier(new vf.Articulation('a.').setPosition(vf.Modifier.Position.ABOVE), 0);
+          const marks = [n.dyn, n.text, n.pedal ? 'Ped.' : null].filter(Boolean).join(' ');
           if (marks) {
             const an = new vf.Annotation(marks).setVerticalJustification(vf.Annotation.VerticalJustify.BOTTOM);
             an.setFont('Academico', 14, n.dyn ? 'bold' : 'normal', 'italic');

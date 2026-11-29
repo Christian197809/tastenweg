@@ -67,6 +67,16 @@ function warmup(p: Progress, date: string): Lesson {
       });
     }
   }
+  if (done(p, 'k9-l5')) {
+    steps.push({
+      kind: 'rhythm',
+      instruction: 'Fingerübung: 1-3-2-4-3-5, legato und gleichmäßig.',
+      bpm: 72,
+      notes: rhythm('rechts', 'C4@leg E4@leg D4@leg F4@leg E4@leg G4@leg F4@leg D4@leg E4@leg C4@leg D4@leg C4', [1, 3, 2, 4, 3, 5, 4, 2, 3, 1, 2, 1]),
+      view: view('C4', 'C5'),
+      even: true,
+    });
+  }
   return { id: `heute-${date}-aufwaermen`, title: 'Aufwärmen', summary: 'Fünf Finger locker machen', minutes: 2, steps };
 }
 

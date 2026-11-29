@@ -12,12 +12,18 @@ export interface TimedNote {
   time: number;
   /** Verlangte Lautstärke (ab Kapitel 6). */
   dyn?: Dynamic;
+  /** Anschlagsart: gebunden oder kurz. */
+  art?: 'legato' | 'staccato';
+  /** Notierte Dauer in ms (für Staccato/Legato). */
+  durationMs?: number;
 }
 
 export interface PlayedNote {
   note: number;
   time: number;
   velocity?: number;
+  /** Zeitpunkt des Loslassens (für Legato/Staccato). */
+  offTime?: number;
 }
 
 /** Grenzen zwischen p/mf/f aus der Anschlag-Kalibrierung (Velocity 1–127). */
@@ -51,6 +57,8 @@ export interface Grade {
   kind: GradeKind;
   /** Lautstärke getroffen? Nur bei Noten mit verlangter Dynamik. */
   dynamic?: 'ok' | 'zu-laut' | 'zu-leise';
+  /** Anschlagsart getroffen? Nur bei Legato-/Staccato-Noten. */
+  articulation?: 'ok' | 'abgesetzt' | 'zu-lang';
   /** Abweichung in ms (negativ = zu früh), wenn getroffen. */
   deltaMs?: number;
   /** 0–1 */
@@ -85,6 +93,66 @@ export interface RhythmEvaluation {
   dynamicMisses: number;
   /** Ergebnis je Pedal-Markierung (falls vorhanden). */
   pedal: PedalResult[];
+  /** Noten mit falscher Anschlagsart. */
+  articulationMisses: number;
+  /** Lautstärkeverläufe (Crescendo/Diminuendo), falls verlangt. */
+  hairpins: HairpinResult[];
+}
+
+export interface Hairpin {
+  /** Bereich in Indizes der erwarteten Noten (einschließlich). */
+  first: number;
+  last: number;
+  dir: 'cresc' | 'dim';
+}
+
+export interface HairpinResult {
+  dir: 'cresc' | 'dim';
+  ok: boolean;
+  /** Anstieg der Lautstärke über den Bereich (Velocity, aus einer Ausgleichsgeraden). */
+  rise: number;
+}
+
+/** Mindest-Änderung der Velocity über ein Crescendo/Diminuendo. */
+export const HAIRPIN_MIN_RISE = 15;
+
+/** Steigung über eine Ausgleichsgerade: Wert am Ende minus Wert am Anfang. */
+export function trendRise(values: number[]): number {
+  const n = values.length;
+  if (n < 2) return 0;
+  const mx = (n - 1) / 2;
+  const my = values.reduce((a, b) => a + b, 0) / n;
+  let num = 0;
+  let den = 0;
+  values.forEach((v, i) => {
+    num += (i - mx) * (v - my);
+    den += (i - mx) ** 2;
+  });
+  return (num / den) * (n - 1);
+}
+
+export interface Evenness {
+  /** Streuung der Lautstärke (Standardabweichung der Velocity). */
+  velocitySd: number;
+  /** Streuung des Timings (Standardabweichung der Abweichungen in ms). */
+  timingSd: number;
+  rating: 'sehr gleichmäßig' | 'gleichmäßig' | 'noch ungleichmäßig';
+}
+
+function sd(xs: number[]): number {
+  if (xs.length < 2) return 0;
+  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+  return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / (xs.length - 1));
+}
+
+/** Wie gleichmäßig wurden die getroffenen Noten gespielt (Lautstärke und Timing)? */
+export function evenness(ev: RhythmEvaluation, played: PlayedNote[]): Evenness | null {
+  const hit = ev.grades.filter((g) => g.playedIndex !== undefined && g.deltaMs !== undefined);
+  if (hit.length < 4) return null;
+  const velocitySd = sd(hit.map((g) => played[g.playedIndex!].velocity ?? 64));
+  const timingSd = sd(hit.map((g) => g.deltaMs!));
+  const rating = velocitySd <= 7 && timingSd <= 30 ? 'sehr gleichmäßig' : velocitySd <= 12 && timingSd <= 50 ? 'gleichmäßig' : 'noch ungleichmäßig';
+  return { velocitySd, timingSd, rating };
 }
 
 export type PedalResult = 'ok' | 'zu-frueh' | 'fehlt';
@@ -177,6 +245,7 @@ export function evaluateRhythm(
   o: RhythmOptions = BEGINNER,
   now = Infinity,
   pedalCheck?: { marks: number[]; events: PedalEvent[]; windowMs: number },
+  hairpins: Hairpin[] = [],
 ): RhythmEvaluation {
   const win = windows(expected, o.maxWindowMs);
   const used = new Set<number>();
@@ -219,14 +288,49 @@ export function evaluateRhythm(
   const extras = played.map((_, j) => j).filter((j) => !used.has(j));
   const counts: Record<GradeKind, number> = { genau: 0, frueh: 0, spaet: 0, 'falsche-taste': 0, verpasst: 0, offen: 0 };
   grades.forEach((g) => counts[g.kind]++);
+  // Anschlagsart (erst wenn alles gespielt ist – dafür braucht es das Loslassen)
+  if (now === Infinity) {
+    expected.forEach((e, i) => {
+      const g = grades[i];
+      if (!e.art || g.playedIndex === undefined) return;
+      const p = played[g.playedIndex];
+      if (p.offTime === undefined) return;
+      if (e.art === 'staccato') {
+        const limit = Math.max(120, (e.durationMs ?? 500) * 0.6);
+        g.articulation = p.offTime - p.time <= limit ? 'ok' : 'zu-lang';
+      } else {
+        // Legato: bis zum nächsten (späteren) Ton gehalten – etwas Überlappung ist richtig
+        const next = expected.findIndex((x, k) => k > i && x.time > e.time + 1);
+        if (next < 0) return;
+        const gn = grades[next];
+        const nextOn = gn.playedIndex !== undefined ? played[gn.playedIndex].time : expected[next].time;
+        g.articulation = p.offTime >= nextOn - 40 ? 'ok' : 'abgesetzt';
+      }
+      if (g.articulation !== 'ok') g.score *= 0.6;
+    });
+  }
+  const hairpinResults: HairpinResult[] =
+    now === Infinity
+      ? hairpins.map((h) => {
+          const vels = grades
+            .slice(h.first, h.last + 1)
+            .filter((g) => g.playedIndex !== undefined)
+            .map((g) => played[g.playedIndex!].velocity ?? 64);
+          const rise = trendRise(vels);
+          const ok = vels.length >= 3 && (h.dir === 'cresc' ? rise >= HAIRPIN_MIN_RISE : rise <= -HAIRPIN_MIN_RISE);
+          return { dir: h.dir, ok, rise };
+        })
+      : [];
+  const articulationMisses = grades.filter((g) => g.articulation && g.articulation !== 'ok').length;
   const pedal = pedalCheck && now === Infinity ? evaluatePedal(pedalCheck.marks, pedalCheck.events, pedalCheck.windowMs) : [];
-  const n = (expected.length + pedal.length) || 1;
-  const raw = (grades.reduce((s, g) => s + g.score, 0) + pedal.filter((x) => x === 'ok').length) / n;
+  const n = (expected.length + pedal.length + hairpinResults.length) || 1;
+  const raw =
+    (grades.reduce((s, g) => s + g.score, 0) + pedal.filter((x) => x === 'ok').length + hairpinResults.filter((h) => h.ok).length) / n;
   const score = Math.max(0, raw - (extras.length * 0.5) / n);
   const deltas = grades.filter((g) => g.deltaMs !== undefined).map((g) => g.deltaMs!);
   const meanDeltaMs = deltas.length ? deltas.reduce((a, b) => a + b, 0) / deltas.length : null;
   const dynamicMisses = grades.filter((g) => g.dynamic && g.dynamic !== 'ok').length;
-  return { grades, extras, score, counts, meanDeltaMs, dynamicMisses, pedal };
+  return { grades, extras, score, counts, meanDeltaMs, dynamicMisses, pedal, articulationMisses, hairpins: hairpinResults };
 }
 
 /** Ab diesem Wert gilt eine Rhythmusübung als bestanden. */
@@ -240,6 +344,14 @@ export function rhythmTip(ev: RhythmEvaluation): string {
   if (pedalMiss.length >= 1 && pedalMiss.filter((x) => x === 'zu-frueh').length > pedalMiss.length / 2)
     return 'Pedal erst nach dem Anschlag wechseln: Ton spielen – dann Fuß hoch und wieder runter.';
   if (pedalMiss.length >= Math.max(1, ev.pedal.length / 3)) return 'Denk ans Pedal: nach jedem markierten Ton kurz hoch und wieder runter.';
+  const hp = ev.hairpins.find((h) => !h.ok);
+  if (hp) return hp.dir === 'cresc' ? 'Crescendo: Ton für Ton etwas kräftiger – der letzte deutlich lauter als der erste.' : 'Diminuendo: Ton für Ton zarter werden, bis ganz leise.';
+  if (ev.articulationMisses >= 2) {
+    const short = ev.grades.filter((g) => g.articulation === 'abgesetzt').length;
+    return short * 2 >= ev.articulationMisses
+      ? 'Legato: Die Taste erst loslassen, wenn der nächste Finger schon unten ist.'
+      : 'Staccato: Taste nur kurz antippen und sofort loslassen – wie auf einer heißen Herdplatte.';
+  }
   if (ev.dynamicMisses >= 2) {
     const loud = ev.grades.filter((g) => g.dynamic === 'zu-laut').length;
     return loud * 2 >= ev.dynamicMisses ? 'Achte auf die Lautstärke – bei p ganz zart anschlagen.' : 'Bei f kräftiger anschlagen – aus dem Arm, nicht nur aus dem Finger.';

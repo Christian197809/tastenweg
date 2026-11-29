@@ -194,3 +194,47 @@ describe('Pedal', () => {
     expect(rhythmTip(ev)).toContain('Pedal');
   });
 });
+
+import { evenness, trendRise } from './rhythm';
+
+describe('Technik', () => {
+  const four = (art: 'legato' | 'staccato') => [0, 1000, 2000, 3000].map((t) => ({ note: 60 + t / 500, time: t, art, durationMs: 1000 }));
+
+  it('Legato: verbunden ist ok, abgesetzt nicht', () => {
+    const exp = four('legato');
+    const played = exp.map((e, i) => ({ note: e.note, time: e.time, offTime: i === 1 ? e.time + 600 : e.time + 1020 }));
+    const ev = evaluateRhythm(exp, played);
+    expect(ev.grades.map((g) => g.articulation)).toEqual(['ok', 'abgesetzt', 'ok', undefined]);
+    expect(ev.articulationMisses).toBe(1);
+    expect(ev.grades[1].score).toBeCloseTo(0.6);
+  });
+
+  it('Staccato: kurz ist ok, gehalten nicht', () => {
+    const exp = four('staccato');
+    const played = exp.map((e, i) => ({ note: e.note, time: e.time, offTime: e.time + (i === 2 ? 900 : 200) }));
+    const ev = evaluateRhythm(exp, played);
+    expect(ev.grades.map((g) => g.articulation)).toEqual(['ok', 'ok', 'zu-lang', 'ok']);
+    expect(rhythmTip({ ...ev, articulationMisses: 2, grades: ev.grades.map((g) => ({ ...g, articulation: 'zu-lang' as const })) })).toContain('Staccato');
+  });
+
+  it('Crescendo und Diminuendo über eine Ausgleichsgerade', () => {
+    expect(trendRise([40, 50, 60, 70])).toBeCloseTo(30);
+    expect(trendRise([80, 60, 70, 40])).toBeLessThan(-20);
+    const exp = [0, 1, 2, 3, 4].map((i) => ({ note: 60, time: i * 1000 }));
+    const loud = (vs: number[]) => vs.map((v, i) => ({ note: 60, time: i * 1000, velocity: v }));
+    const ok = evaluateRhythm(exp, loud([40, 50, 62, 70, 85]), BEGINNER, Infinity, undefined, [{ first: 0, last: 4, dir: 'cresc' }]);
+    expect(ok.hairpins[0].ok).toBe(true);
+    const flat = evaluateRhythm(exp, loud([60, 62, 60, 61, 63]), BEGINNER, Infinity, undefined, [{ first: 0, last: 4, dir: 'cresc' }]);
+    expect(flat.hairpins[0].ok).toBe(false);
+    expect(flat.score).toBeCloseTo(5 / 6);
+    expect(rhythmTip(flat)).toContain('Crescendo');
+  });
+
+  it('Gleichmäßigkeit', () => {
+    const exp = [0, 1, 2, 3, 4, 5].map((i) => ({ note: 60, time: i * 500 }));
+    const even = exp.map((e, i) => ({ note: 60, time: e.time + (i % 2 ? 5 : -5), velocity: 70 + (i % 2) * 3 }));
+    expect(evenness(evaluateRhythm(exp, even), even)?.rating).toBe('sehr gleichmäßig');
+    const uneven = exp.map((e, i) => ({ note: 60, time: e.time + (i % 2 ? 80 : -80), velocity: i % 2 ? 40 : 100 }));
+    expect(evenness(evaluateRhythm(exp, uneven), uneven)?.rating).toBe('noch ungleichmäßig');
+  });
+});

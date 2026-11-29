@@ -9,6 +9,8 @@ import {
   rhythmTip,
   RHYTHM_PASS,
   type PedalEvent,
+  type Hairpin,
+  evenness as computeEvenness,
   type RhythmEvaluation,
   type RhythmOptions,
   type TimedNote,
@@ -95,7 +97,7 @@ export function RhythmStep({
   const [evaluation, setEvaluation] = useState<RhythmEvaluation | null>(null);
   const [hint, setHint] = useState<{ text: string; kind: 'pos' | 'warn' | 'neg'; id: number } | null>(null);
   const [beatLabel, setBeatLabel] = useState('');
-  const played = useRef<{ note: number; time: number; velocity: number }[]>([]);
+  const played = useRef<{ note: number; time: number; velocity: number; offTime?: number }[]>([]);
   const pedalEvents = useRef<PedalEvent[]>([]);
   const [pedalValue, setPedalValue] = useState(0);
   const pedalMarksRef = useRef<number[]>([]);
@@ -126,6 +128,7 @@ export function RhythmStep({
   }, [step, accompaniment]);
 
   const expectedRef = useRef<TimedNote[]>([]);
+  const hairpinsRef = useRef<Hairpin[]>([]);
 
   const clearTimers = () => {
     timers.current.forEach(clearTimeout);
@@ -158,7 +161,19 @@ export function RhythmStep({
     const t0 = performance.now() + 350;
     const begin = t0 + countIn * beatMs;
     const delay = clickDelayMs();
-    expectedRef.current = step.notes.map((x) => ({ note: x.note, time: x.beat * beatMs + delay, dyn: x.dyn }));
+    expectedRef.current = step.notes.map((x) => ({
+      note: x.note,
+      time: x.beat * beatMs + delay,
+      dyn: x.dyn,
+      art: x.art,
+      durationMs: x.duration * beatMs,
+    }));
+    hairpinsRef.current = (step.hairpins ?? [])
+      .map((h) => {
+        const idx = step.notes.map((x, i) => ({ x, i })).filter(({ x }) => x.beat >= h.from - 1e-6 && x.beat <= h.to + 1e-6);
+        return idx.length ? { first: idx[0].i, last: idx[idx.length - 1].i, dir: h.dir } : null;
+      })
+      .filter((h): h is Hairpin => h !== null);
     pedalMarksRef.current = step.notes.filter((x) => x.pedal).map((x) => x.beat * beatMs + delay);
     played.current = [];
     pedalEvents.current = [];
@@ -191,7 +206,7 @@ export function RhythmStep({
           marks: pedalMarksRef.current,
           events: pedalEvents.current,
           windowMs: Math.min(1200, beatMs * 1.5),
-        });
+        }, hairpinsRef.current);
         setEvaluation(ev);
         setPhase('auswertung');
         onResult(ev.score, step.notes.length, ev, tempoRef.current);
@@ -229,7 +244,17 @@ export function RhythmStep({
         // Für „Anhören“/„Vergleich“ alles mitschreiben (eine Schlaglänge Vorlauf)
         const rt = e.time - startAt + beatMs;
         recEvents.current.push(e.type === 'noteon' ? { t: rt, type: 'on', note: e.note, velocity: e.velocity } : { t: rt, type: 'off', note: e.note });
-        if (e.type !== 'noteon') return;
+        if (e.type !== 'noteon') {
+          // Loslassen merken (für Legato/Staccato)
+          for (let k = played.current.length - 1; k >= 0; k--) {
+            const p = played.current[k];
+            if (p.note === e.note && p.offTime === undefined) {
+              p.offTime = e.time - startAt;
+              break;
+            }
+          }
+          return;
+        }
         played.current.push({ note: e.note, time: e.time - startAt, velocity: e.velocity });
         const idx = played.current.length - 1;
         const ev = evaluateRhythm(expectedRef.current, played.current, optsRef.current, performance.now() - startAt);
@@ -295,7 +320,15 @@ export function RhythmStep({
       else if (g.kind === 'frueh' || g.kind === 'spaet') state = 'knapp';
       else if (g.kind === 'verpasst' || g.kind === 'falsche-taste') state = 'falsch';
     }
-    return { note: x.note, time: x.beat * beatMs, durationMs: x.duration * beatMs, finger: settings.showFingers ? x.finger : undefined, state, dyn: x.dyn };
+    return {
+      note: x.note,
+      time: x.beat * beatMs,
+      durationMs: x.duration * beatMs,
+      finger: settings.showFingers ? x.finger : undefined,
+      state,
+      dyn: x.dyn,
+      staccato: x.art === 'staccato',
+    };
   });
   const fallingAll: FallingNote[] = [
     ...accompaniment.map((x): FallingNote => ({ note: x.note, time: x.beat * beatMs, durationMs: x.duration * beatMs, state: 'begleitung' })),
@@ -366,7 +399,18 @@ export function RhythmStep({
                   const t = x.beat * beatMs;
                   const isCurrent = running && st === 'offen' && t - nowMs < beatMs * 0.9 && t - nowMs > -beatMs * 0.5;
                   const state: ScoreNoteState = st === 'genau' || st === 'knapp' ? 'done' : st === 'falsch' ? 'wrong' : isCurrent ? 'current' : 'normal';
-                  return { note: x.note as number, duration: x.duration, beat: x.beat, state, staff: staffOf(x), dyn: x.dyn, pedal: !!x.pedal };
+                  const hp = step.hairpins?.find((h) => Math.abs(h.from - x.beat) < 1e-6);
+                  return {
+                    note: x.note as number,
+                    duration: x.duration,
+                    beat: x.beat,
+                    state,
+                    staff: staffOf(x),
+                    dyn: x.dyn,
+                    pedal: !!x.pedal,
+                    staccato: x.art === 'staccato',
+                    text: hp ? (hp.dir === 'cresc' ? 'cresc.' : 'dim.') : undefined,
+                  };
                 }),
                 ...accompaniment.map((x) => ({ note: x.note as number, duration: x.duration, beat: x.beat, state: 'begleitung' as const, staff: staffOf(x) })),
               ]}
@@ -422,6 +466,27 @@ export function RhythmStep({
                   Lautstärke {step.notes.filter((x) => x.dyn).length - evaluation.dynamicMisses} von {step.notes.filter((x) => x.dyn).length}
                 </span>
               )}
+              {step.notes.some((x) => x.art) && (
+                <span class={`chip ${evaluation.articulationMisses ? 'chip-warn' : 'chip-pos'}`}>
+                  {step.notes.some((x) => x.art === 'staccato') && !step.notes.some((x) => x.art === 'legato') ? 'Staccato' : step.notes.some((x) => x.art === 'staccato') ? 'Anschlag' : 'Legato'}{' '}
+                  {step.notes.filter((x) => x.art).length - evaluation.articulationMisses} von {step.notes.filter((x) => x.art).length}
+                </span>
+              )}
+              {evaluation.hairpins.map((h, i) => (
+                <span key={i} class={`chip ${h.ok ? 'chip-pos' : 'chip-warn'}`}>
+                  {h.dir === 'cresc' ? 'Crescendo' : 'Diminuendo'} {h.ok ? 'gelungen' : 'zu schwach'} ({h.rise > 0 ? '+' : '−'}
+                  {Math.abs(Math.round(h.rise))})
+                </span>
+              ))}
+              {step.even &&
+                (() => {
+                  const e = computeEvenness(evaluation, played.current);
+                  return e ? (
+                    <span class={`chip ${e.rating === 'noch ungleichmäßig' ? 'chip-warn' : 'chip-pos'}`}>
+                      {e.rating}: Lautstärke ±{Math.round(e.velocitySd)}, Timing ±{Math.round(e.timingSd)} ms
+                    </span>
+                  ) : null;
+                })()}
               {evaluation.pedal.length > 0 && (
                 <span class={`chip ${evaluation.pedal.every((x) => x === 'ok') ? 'chip-pos' : 'chip-warn'}`}>
                   Pedal {evaluation.pedal.filter((x) => x === 'ok').length} von {evaluation.pedal.length}

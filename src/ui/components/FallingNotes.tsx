@@ -17,6 +17,7 @@ export interface FallingNote {
   finger?: number;
   state: FallingState;
   dyn?: 'p' | 'mf' | 'f';
+  staccato?: boolean;
 }
 
 interface Props {
@@ -153,7 +154,9 @@ export function FallingNotes(props: Props) {
       ctx.textBaseline = 'bottom';
       for (const n of p.notes) {
         const yBottom = hitY - (n.time - now) * pxPerMs;
-        const yTop = yBottom - Math.max(6, n.durationMs * pxPerMs - 3);
+        // Staccato: kurzer Balken (so lange soll die Taste gedrückt sein)
+        const shown = n.staccato ? Math.min(n.durationMs, n.durationMs * 0.4 + 60) : n.durationMs;
+        const yTop = yBottom - Math.max(6, shown * pxPerMs - 3);
         if (yTop > hitY + 2 || yBottom < 0) continue;
         let x: number;
         let nw: number;
