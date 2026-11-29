@@ -49,10 +49,40 @@ veröffentlicht sie auf GitHub Pages. Einmalig im Repo einstellen:
 ```
 src/
   midi/      MIDI-Schicht: MidiProvider-Interface, Web-MIDI-Umsetzung, Auswertung, Latenz
-  audio/     Ausgabe über den Gerätelautsprecher
+  audio/     Klangausgabe: Klavier (MIDI-Out) oder Gerätelautsprecher (Tone.js + Salamander-Flügel)
+  input/     Eingabe-Bus: Klavier, Bildschirm-Klaviatur, PC-Tastatur, Steuertasten
+  content/   Lerninhalte als Daten (Kapitel, Lektionen, Schritte)
+  engine/    Übungs-Engine (Wartemodus, Bewertung, Sterne) – mit Tests
+  storage/   IndexedDB: Einstellungen, Fortschritt, Export/Import
   ui/        Oberfläche (Preact): Seiten und Bausteine
   styles/    Electric-Lime-Design + App-Styles
 ```
+
+## Lektionen ergänzen
+
+Lektionen stehen in `src/content/chapterN.ts`. Jede Lektion besteht aus Schritten:
+
+| Schritt | Wofür |
+|---|---|
+| `info` | kurzer Text, optional Bild oder Klaviatur-Ausschnitt |
+| `quiz` | Frage mit Antwortknöpfen |
+| `find` | Tasten finden, z. B. „alle Cs“ (`accept: { pitchClasses: [0] }`) |
+| `play` | Notenfolge im Wartemodus, mit Fingersatz: `seq('rechts', 'C4 D4 E4', [1, 2, 3])` |
+
+Noten schreibst du mit deutschen Namen: `n('C4')` ist das mittlere C, `n('Fis3')`, `n('H4')`.
+`npm test` prüft automatisch, ob alle Noten und Aufgaben gültig sind.
+
+## Bedienung am Klavier
+
+| Taste | Aktion |
+|---|---|
+| tiefstes A (A0) | Wiederholen |
+| tiefstes H (H0) | Weiter |
+| tiefstes C (C1) | Pause |
+
+Änderbar unter Einstellungen → Steuertasten. Am PC: Leertaste, Rücktaste, Esc.
+Bildschirm-Klaviatur: antippen. PC-Tastatur: Reihe A S D F G H J K L = weiße Tasten ab C4,
+W E T Z U O P = schwarze Tasten, Y/X = Oktave tiefer/höher.
 
 Die MIDI-Logik steckt hinter `MidiProvider` (`src/midi/types.ts`). Ein späterer nativer Provider
 (z. B. Capacitor mit CoreMIDI) muss nur dieses Interface erfüllen.

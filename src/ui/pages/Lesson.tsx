@@ -1,0 +1,447 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { findLesson, nextLesson } from '../../content';
+import type { KeyboardView, Lesson, Step } from '../../content/types';
+import {
+  answerQuiz,
+  claimedNotes,
+  currentStep,
+  handleNote,
+  isStepComplete,
+  nextStep,
+  restartStep,
+  runProgress,
+  runResult,
+  startRun,
+  type RunState,
+} from '../../engine/lessonRun';
+import { accepts } from '../../engine/lessonRun';
+import { onNote, setClaimedNotes, useActiveNotes, useControlAction } from '../../input/inputBus';
+import { evenSequence, playSequence, stopAll } from '../../audio/output';
+import { noteName } from '../../midi/notes';
+import { useStore } from '../../storage/store';
+import { settingsStore } from '../../storage/settings';
+import { addPracticeSeconds, progressStore, recordLessonResult } from '../../storage/progress';
+import { Keyboard } from '../components/Keyboard';
+import { Illustration } from '../components/Illustration';
+import { IconArrowRight, IconClose, IconEar, IconPause, IconRepeat, IconStar } from '../components/icons';
+import { useWakeLock } from '../wakeLock';
+import { describeKey, fmtPercent, navigate } from '../nav';
+
+const DEFAULT_VIEW: KeyboardView = { low: 48, high: 84 };
+const AUTO_ADVANCE_MS = 1300;
+
+export function LessonPage({ id }: { id: string }) {
+  const found = findLesson(id);
+  if (!found) {
+    return (
+      <section class="glass card stack-v">
+        <h2 class="t-headline">Lektion nicht gefunden</h2>
+        <a class="btn glass" href="#/">Zum Lernpfad</a>
+      </section>
+    );
+  }
+  // key: bei Wechsel der Lektion alles neu starten
+  return <LessonRunner key={id} lesson={found.lesson} chapterTitle={found.chapter.title} chapterNo={found.chapter.number} index={found.index} />;
+}
+
+function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Lesson; chapterTitle: string; chapterNo: number; index: number }) {
+  const settings = useStore(settingsStore);
+  const [run, setRun] = useState<RunState>(startRun);
+  const [paused, setPaused] = useState(false);
+  const [demoIndex, setDemoIndex] = useState<number | null>(null);
+  const [showTargets, setShowTargets] = useState(false);
+  const [wrongNote, setWrongNote] = useState<number | null>(null);
+  const active = useActiveNotes();
+  const step = currentStep(lesson, run);
+  const complete = isStepComplete(lesson, run);
+  const demoing = demoIndex !== null;
+  const blocked = paused || demoing || run.finished;
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
+  useWakeLock(!paused && !run.finished);
+
+  // Gespielte Noten auswerten
+  useEffect(
+    () =>
+      onNote((e) => {
+        if (e.type !== 'noteon' || blockedRef.current) return;
+        setRun((s) => handleNote(lesson, s, e.note));
+      }),
+    [lesson],
+  );
+
+  // Steuertasten, die die Aufgabe selbst braucht, gelten als Noten
+  useEffect(() => {
+    setClaimedNotes(run.finished ? null : claimedNotes(step));
+    return () => setClaimedNotes(null);
+  }, [step, run.finished]);
+
+  // Falsche Taste kurz rot zeigen
+  useEffect(() => {
+    if (run.feedback?.kind !== 'falsch' || run.feedback.note === undefined) return;
+    setWrongNote(run.feedback.note);
+    const t = setTimeout(() => setWrongNote(null), 700);
+    return () => clearTimeout(t);
+  }, [run.feedback?.id]);
+
+  // Nach einer gelösten Aufgabe automatisch weiter
+  useEffect(() => {
+    if (!run.step.complete || step.kind === 'info' || paused) return;
+    const t = setTimeout(() => setRun((s) => nextStep(lesson, s)), AUTO_ADVANCE_MS);
+    return () => clearTimeout(t);
+  }, [run.step.complete, run.stepIndex, paused]);
+
+  useEffect(() => setShowTargets(false), [run.stepIndex]);
+  useEffect(() => () => stopAll(), []);
+
+  // Übungszeit mitzählen (nur ohne Pause und bei sichtbarer Seite)
+  useEffect(() => {
+    let seconds = 0;
+    const tick = setInterval(() => {
+      if (!blockedRef.current && document.visibilityState === 'visible') seconds += 5;
+      if (seconds >= 30) {
+        const add = seconds;
+        seconds = 0;
+        progressStore.set((p) => addPracticeSeconds(p, add));
+      }
+    }, 5000);
+    return () => {
+      clearInterval(tick);
+      if (seconds > 0) progressStore.set((p) => addPracticeSeconds(p, seconds));
+    };
+  }, []);
+
+  // Ergebnis speichern
+  const result = useMemo(() => (run.finished ? runResult(run) : null), [run.finished]);
+  useEffect(() => {
+    if (!result) return;
+    progressStore.set((p) => recordLessonResult(p, lesson.id, result.stars, result.accuracy, run.mistakes));
+  }, [result]);
+
+  const next = nextLesson(lesson.id);
+  const goNext = () => {
+    if (run.finished) {
+      if (result && result.stars >= 1 && next) navigate(`/lektion/${next.id}`);
+      else if (result && result.stars >= 1) navigate('/');
+      else retryLesson();
+      return;
+    }
+    setRun((s) => nextStep(lesson, s));
+  };
+  const retryLesson = () => {
+    stopAll();
+    setDemoIndex(null);
+    setRun(startRun());
+  };
+  const repeat = () => {
+    if (run.finished) return retryLesson();
+    stopAll();
+    setDemoIndex(null);
+    setRun((s) => restartStep(s));
+  };
+
+  useControlAction(
+    (a) => {
+      if (a === 'pause') return setPaused((p) => !p);
+      if (paused) {
+        if (a === 'next') setPaused(false);
+        return;
+      }
+      if (a === 'repeat') repeat();
+      if (a === 'next') goNext();
+    },
+    [paused, run, result, demoing],
+  );
+
+  const demo = async () => {
+    if (step.kind !== 'play' || demoing) return;
+    setRun((s) => restartStep(s));
+    setDemoIndex(-1);
+    await playSequence(evenSequence(step.notes.map((x) => x.note), step.demoBpm ?? 80), (i) => setDemoIndex(i));
+    setDemoIndex(null);
+  };
+
+  const keys = settings.controlKeys;
+
+  if (run.finished && result) {
+    return <ResultView lesson={lesson} result={result} hasNext={!!next} onRetry={retryLesson} onNext={goNext} />;
+  }
+
+  return (
+    <div class="lesson stack-v">
+      <div class="lesson-head">
+        <div class="stack-v lesson-title">
+          <span class="t-micro">
+            Kapitel {chapterNo} · {chapterTitle} · Lektion {index + 1}
+          </span>
+          <h1 class="t-title">{lesson.title}</h1>
+        </div>
+        <div class="actions">
+          <button class="btn btn-icon glass" aria-label="Pause" onClick={() => setPaused(true)}>
+            <IconPause />
+          </button>
+          <a class="btn btn-icon glass" aria-label="Lektion verlassen" href="#/">
+            <IconClose />
+          </a>
+        </div>
+      </div>
+
+      <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(runProgress(lesson, run) * 100)}>
+        <span style={{ width: `${runProgress(lesson, run) * 100}%` }} />
+      </div>
+      <div class="t-micro num">
+        Schritt {run.stepIndex + 1} von {lesson.steps.length}
+      </div>
+
+      <section class="glass card stack-v lesson-card" aria-live="polite">
+        <StepBody
+          step={step}
+          run={run}
+          demoIndex={demoIndex}
+          onAnswer={(i) => setRun((s) => answerQuiz(lesson, s, i))}
+        />
+        <FeedbackLine run={run} />
+      </section>
+
+      {stepView(step) && (
+        <Keyboard
+          size="large"
+          interactive
+          active={active}
+          low={stepView(step)!.low}
+          high={stepView(step)!.high}
+          marked={markedKeys(step, run, demoIndex, showTargets)}
+          done={doneKeys(step, run)}
+          wrong={wrongNote}
+          fingers={settings.showFingers ? fingerMap(step, run, demoIndex) : undefined}
+          labels={settings.showAllNames ? 'white' : 'c'}
+        />
+      )}
+
+      <div class="lesson-controls">
+        <div class="button-row">
+          {step.kind === 'play' && (
+            <button class="btn glass" onClick={demo} disabled={demoing}>
+              <IconEar /> {demoing ? 'Hör zu …' : 'Vorspielen'}
+            </button>
+          )}
+          {step.kind === 'find' && !complete && (
+            <button class="btn glass" onClick={() => setShowTargets((v) => !v)}>
+              {showTargets ? 'Tipp ausblenden' : 'Tipp zeigen'}
+            </button>
+          )}
+          {(step.kind === 'play' || step.kind === 'find') && (
+            <button class="btn glass" onClick={repeat}>
+              <IconRepeat /> Wiederholen
+            </button>
+          )}
+        </div>
+        <button class="btn btn-primary" onClick={goNext} disabled={!complete}>
+          Weiter <IconArrowRight />
+        </button>
+      </div>
+
+      {settings.controlKeysEnabled && (
+        <div class="t-micro key-hints">
+          Am Klavier: {describeKey(keys.repeat)} = Wiederholen · {describeKey(keys.next)} = Weiter · {describeKey(keys.pause)} = Pause
+        </div>
+      )}
+
+      {paused && (
+        <div class="overlay" role="dialog" aria-modal="true" aria-label="Pause">
+          <div class="glass card stack-v overlay-card">
+            <h2 class="t-title">Pause</h2>
+            <div class="t-body">Atme kurz durch und lockere die Hände.</div>
+            <div class="button-row">
+              <button class="btn btn-primary" onClick={() => setPaused(false)}>
+                Weiter üben
+              </button>
+              <a class="btn glass" href="#/">
+                Zum Lernpfad
+              </a>
+            </div>
+            {settings.controlKeysEnabled && <div class="t-micro">Am Klavier: {describeKey(keys.next)} = weiter üben</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+
+function StepBody({ step, run, demoIndex, onAnswer }: { step: Step; run: RunState; demoIndex: number | null; onAnswer: (i: number) => void }) {
+  if (step.kind === 'info') {
+    return (
+      <div class="step-info">
+        <div class="stack-v">
+          <h2 class="step-title">{step.title}</h2>
+          <p class="step-text">{step.text}</p>
+        </div>
+        {step.illustration && <Illustration kind={step.illustration} />}
+      </div>
+    );
+  }
+  if (step.kind === 'quiz') {
+    return (
+      <div class="stack-v">
+        <h2 class="step-title">{step.question}</h2>
+        <div class="quiz-options">
+          {step.options.map((o, i) => {
+            const wrong = run.step.wrongOptions.includes(i);
+            const right = run.step.complete && i === step.answer;
+            return (
+              <button
+                key={i}
+                class={`btn glass quiz-option${wrong ? ' is-wrong' : ''}${right ? ' is-right' : ''}`}
+                disabled={wrong || run.step.complete}
+                onClick={() => onAnswer(i)}
+              >
+                {o}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+  if (step.kind === 'find') {
+    return (
+      <div class="stack-v">
+        <h2 class="step-title">{step.instruction}</h2>
+        {step.count > 1 && (
+          <div class="find-count num">
+            {run.step.found.length} von {step.count}
+          </div>
+        )}
+      </div>
+    );
+  }
+  // play
+  const showNames = step.showNames !== false;
+  return (
+    <div class="stack-v">
+      <h2 class="step-title">{step.instruction}</h2>
+      {showNames && (
+        <ol class="note-chips">
+          {step.notes.map((x, i) => {
+            const state = demoIndex !== null ? (i === demoIndex ? 'is-current' : '') : i < run.step.pos ? 'is-done' : i === run.step.pos ? 'is-current' : '';
+            return (
+              <li key={i} class={`note-chip ${state}`}>
+                <span class="note-chip-name">{noteName(x.note).replace(/\d+$/, '')}</span>
+                {x.finger && <span class="note-chip-finger">{x.finger}</span>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function FeedbackLine({ run }: { run: RunState }) {
+  const f = run.feedback;
+  if (!f) return <div class="feedback feedback-empty" />;
+  const cls = f.kind === 'falsch' ? 'chip-neg' : f.kind === 'schon' ? 'chip-warn' : 'chip-pos';
+  return (
+    <div class="feedback" key={f.id}>
+      <span class={`chip feedback-chip ${cls}`}>{f.message}</span>
+    </div>
+  );
+}
+
+function stepView(step: Step): KeyboardView | null {
+  if (step.kind === 'quiz') return null;
+  if (step.kind === 'info') return step.view ?? null;
+  return step.view ?? DEFAULT_VIEW;
+}
+
+function markedKeys(step: Step, run: RunState, demoIndex: number | null, showTargets: boolean): Set<number> {
+  const out = new Set<number>();
+  if (step.kind === 'info') step.view?.marked?.forEach((k) => out.add(k));
+  if (step.kind === 'play' && !run.step.complete) {
+    const idx = demoIndex !== null ? demoIndex : run.step.pos;
+    const x = step.notes[idx];
+    if (x) out.add(x.note);
+  }
+  if (step.kind === 'find' && showTargets) {
+    const v = step.view ?? DEFAULT_VIEW;
+    for (let k = v.low; k <= v.high; k++) if (accepts(step.accept, k) && !run.step.foundNotes.includes(k)) out.add(k);
+  }
+  return out;
+}
+
+function doneKeys(step: Step, run: RunState): Set<number> {
+  if (step.kind === 'find' && step.showFound !== false) return new Set(run.step.foundNotes);
+  return new Set();
+}
+
+function fingerMap(step: Step, run: RunState, demoIndex: number | null): Record<number, number> | undefined {
+  if (step.kind === 'info') return step.view?.fingers;
+  if (step.kind !== 'play') return undefined;
+  if (step.view?.fingers) return step.view.fingers;
+  const idx = demoIndex !== null && demoIndex >= 0 ? demoIndex : run.step.pos;
+  const x = step.notes[idx];
+  return x?.finger ? { [x.note]: x.finger } : undefined;
+}
+
+// -----------------------------------------------------------------------------
+
+const PRAISE = [
+  'Kein Problem – Wiederholen macht den Meister.',
+  'Geschafft! Mit etwas Übung wird’s noch sicherer.',
+  'Sehr gut – fast fehlerfrei.',
+  'Perfekt gespielt!',
+];
+
+function ResultView(props: {
+  lesson: Lesson;
+  result: ReturnType<typeof runResult>;
+  hasNext: boolean;
+  onRetry: () => void;
+  onNext: () => void;
+}) {
+  const { lesson, result, hasNext, onRetry, onNext } = props;
+  const keys = settingsStore.get().controlKeys;
+  const passed = result.stars >= 1;
+  return (
+    <section class="glass card stack-v result-card">
+      <span class="t-micro">{lesson.title}</span>
+      <h1 class="t-title">{passed ? 'Lektion geschafft' : 'Fast geschafft'}</h1>
+      <div class="stars" role="img" aria-label={`${result.stars} von 3 Sternen`}>
+        {[1, 2, 3].map((i) => (
+          <span key={i} class={i <= result.stars ? 'star is-on' : 'star'}>
+            <IconStar filled={i <= result.stars} size={48} />
+          </span>
+        ))}
+      </div>
+      <div class="t-body">{PRAISE[result.stars]}</div>
+      <div class="grid-kpi">
+        <div class="glass tile">
+          <span class="t-caption">Genauigkeit</span>
+          <span class="t-metric num">{fmtPercent(result.accuracy)}</span>
+          <span class="t-micro num">
+            {result.correct} richtig · {result.wrong} daneben
+          </span>
+        </div>
+      </div>
+      {!passed && <div class="t-micro">Ab 60 % Genauigkeit (1 Stern) wird die nächste Lektion frei.</div>}
+      <div class="button-row">
+        <button class="btn btn-primary" onClick={passed ? onNext : onRetry}>
+          {passed ? (hasNext ? 'Nächste Lektion' : 'Zum Lernpfad') : 'Nochmal versuchen'} <IconArrowRight />
+        </button>
+        {passed && (
+          <button class="btn glass" onClick={onRetry}>
+            <IconRepeat /> Nochmal
+          </button>
+        )}
+        <a class="btn glass" href="#/">
+          Zum Lernpfad
+        </a>
+      </div>
+      <div class="t-micro">
+        Am Klavier: {describeKey(keys.next)} = {passed ? (hasNext ? 'nächste Lektion' : 'Lernpfad') : 'nochmal'} · {describeKey(keys.repeat)} = nochmal
+      </div>
+    </section>
+  );
+}

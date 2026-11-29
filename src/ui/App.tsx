@@ -2,10 +2,22 @@ import { useEffect, useState } from 'preact/hooks';
 import { Header } from './components/Header';
 import { StartPage } from './pages/Start';
 import { MidiTestPage } from './pages/MidiTest';
+import { LessonPage } from './pages/Lesson';
+import { SetupPage } from './pages/Setup';
+import { SettingsPage } from './pages/Settings';
 
 function currentRoute(): string {
   const h = location.hash.replace(/^#/, '');
   return h || '/';
+}
+
+function Page({ route }: { route: string }) {
+  const lesson = /^\/lektion\/([\w-]+)$/.exec(route);
+  if (lesson) return <LessonPage id={lesson[1]} />;
+  if (route === '/midi-test') return <MidiTestPage />;
+  if (route === '/einrichtung') return <SetupPage />;
+  if (route === '/einstellungen') return <SettingsPage />;
+  return <StartPage />;
 }
 
 export function App() {
@@ -18,18 +30,23 @@ export function App() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+  const inLesson = route.startsWith('/lektion/');
 
   return (
     <div class="page">
       <div class="glow glow-1" aria-hidden="true" />
       <div class="glow glow-2" aria-hidden="true" />
       <div class="glow glow-3" aria-hidden="true" />
-      <div class="container">
-        <Header route={route} />
-        <main class="stack-v">{route === '/midi-test' ? <MidiTestPage /> : <StartPage />}</main>
-        <footer class="t-micro footer num">
-          Tastenweg {__APP_VERSION__} · Stand {new Date(__BUILD_TIME__).toLocaleString('de-DE')}
-        </footer>
+      <div class={`container${inLesson ? ' container-lesson' : ''}`}>
+        {!inLesson && <Header route={route} />}
+        <main class="stack-v">
+          <Page route={route} />
+        </main>
+        {!inLesson && (
+          <footer class="t-micro footer num">
+            Tastenweg {__APP_VERSION__} · Stand {new Date(__BUILD_TIME__).toLocaleString('de-DE')}
+          </footer>
+        )}
       </div>
     </div>
   );

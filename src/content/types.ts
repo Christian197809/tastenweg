@@ -1,0 +1,112 @@
+/**
+ * Datenformat der Lerninhalte. Neue Lektionen/Kapitel: einfach in
+ * src/content/chapterN.ts ergänzen und in src/content/index.ts eintragen.
+ * Noten werden lesbar mit n('C4'), n('Fis3') usw. angegeben (MIDI 60 = C4).
+ */
+
+export type Hand = 'rechts' | 'links';
+export type Finger = 1 | 2 | 3 | 4 | 5;
+
+export interface NoteSpec {
+  note: number;
+  finger?: Finger;
+  hand?: Hand;
+}
+
+/** Ausschnitt der Klaviatur, der angezeigt wird. */
+export interface KeyboardView {
+  low: number;
+  high: number;
+  /** Zusätzlich markierte Tasten (z. B. „hier liegt der Daumen“). */
+  marked?: number[];
+  /** Fingernummern über Tasten (Note → Finger). */
+  fingers?: Record<number, Finger>;
+}
+
+export type Illustration = 'sitzen' | 'handhaltung' | 'fingernummern';
+
+export type Accept = { notes: number[] } | { pitchClasses: number[] } | { any: true };
+
+export type Step =
+  | {
+      kind: 'info';
+      title: string;
+      text: string;
+      illustration?: Illustration;
+      view?: KeyboardView;
+    }
+  | {
+      kind: 'quiz';
+      question: string;
+      options: string[];
+      answer: number;
+      explain?: string;
+    }
+  | {
+      kind: 'find';
+      instruction: string;
+      accept: Accept;
+      /** Wie viele verschiedene Treffer nötig sind. */
+      count: number;
+      /** Was als „verschieden“ zählt: einzelne Taste (Standard) oder Oktave (z. B. Gruppen). */
+      distinctBy?: 'note' | 'octave';
+      hint?: string;
+      view?: KeyboardView;
+      /** Gefundene Treffer auf der Klaviatur stehen lassen (Standard: ja). */
+      showFound?: boolean;
+    }
+  | {
+      kind: 'play';
+      instruction: string;
+      notes: NoteSpec[];
+      view?: KeyboardView;
+      /** Tempo fürs Vorspielen. */
+      demoBpm?: number;
+      /** Notennamen der Folge anzeigen (Standard: ja). */
+      showNames?: boolean;
+    };
+
+export interface Lesson {
+  id: string;
+  title: string;
+  summary: string;
+  minutes: number;
+  steps: Step[];
+}
+
+export interface Chapter {
+  id: string;
+  number: number;
+  title: string;
+  summary: string;
+  lessons: Lesson[];
+  /** Noch nicht verfügbar (wird in einem späteren Meilenstein gefüllt). */
+  comingSoon?: boolean;
+}
+
+// -----------------------------------------------------------------------------
+// Hilfen zum Schreiben von Inhalten
+
+const PC: Record<string, number> = {
+  C: 0, Cis: 1, Des: 1, D: 2, Dis: 3, Es: 3, E: 4, F: 5, Fis: 6, Ges: 6,
+  G: 7, Gis: 8, As: 8, A: 9, Ais: 10, B: 10, H: 11,
+};
+
+/** Deutscher Notenname → MIDI-Nummer, z. B. n('C4') = 60, n('Fis3') = 54, n('H0') = 23. */
+export function n(name: string): number {
+  const m = /^([A-H][a-z]*)(-?\d)$/.exec(name);
+  if (!m || PC[m[1]] === undefined) throw new Error(`Unbekannter Notenname: ${name}`);
+  return (Number(m[2]) + 1) * 12 + PC[m[1]];
+}
+
+/** Folge mit Fingersatz: seq('rechts', 'C4 D4 E4', [1, 2, 3]). */
+export function seq(hand: Hand, names: string, fingers?: Finger[]): NoteSpec[] {
+  return names
+    .trim()
+    .split(/\s+/)
+    .map((name, i) => ({ note: n(name), finger: fingers?.[i], hand }));
+}
+
+export function view(low: string, high: string, extra: Partial<KeyboardView> = {}): KeyboardView {
+  return { low: n(low), high: n(high), ...extra };
+}

@@ -39,6 +39,24 @@ export default defineConfig(({ command, mode }) => ({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            // Flügel-Samples für die Lautsprecher-Ausgabe: einmal laden, dann offline.
+            urlPattern: /^https:\/\/tonejs\.github\.io\/audio\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'klavier-samples',
+              expiration: { maxEntries: 80 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'schriften', cacheableResponse: { statuses: [0, 200] } },
+          },
+        ],
       },
     }),
   ],

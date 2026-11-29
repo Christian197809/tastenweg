@@ -3,11 +3,11 @@ import { describeMissingMidi, useMidi } from '../../midi';
 import type { MidiPortInfo, MidiProvider, TimestampSource } from '../../midi';
 import { allNotesOff, noteOff, noteOn, toHex } from '../../midi/parse';
 import { cMajorScale, friendlyNoteName } from '../../midi/notes';
-import { computeLatency, isReliable, type LatencyResult } from '../../midi/latency';
-import { scheduleClick, getAudioContext } from '../../audio/click';
+import { isReliable, type LatencyResult } from '../../midi/latency';
 import { Keyboard } from '../components/Keyboard';
 import { IconPlay, IconStop, IconTimer } from '../components/icons';
 import { WebMidiProvider, type ReceiveMode } from '../../midi/webMidiProvider';
+import { useLatencyRun, type ClickSource } from '../../midi/useLatencyRun';
 
 const fmt = (n: number, digits = 0) =>
   n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -113,7 +113,7 @@ function DevicesCard({ midi }: { midi: MidiProvider }) {
   );
 }
 
-function PortSelect(props: {
+export function PortSelect(props: {
   label: string;
   ports: MidiPortInfo[];
   selected: MidiPortInfo | null;
@@ -371,11 +371,7 @@ function ScaleCard({ midi }: { midi: MidiProvider }) {
 // -----------------------------------------------------------------------------
 // Latenz messen
 
-type ClickSource = 'klavier' | 'lautsprecher';
 const LATENCY_KEY = 'tw-latency';
-const LAT_BPM = 90;
-const COUNT_IN = 4;
-const MEASURE = 12;
 
 interface SavedLatency {
   offsetMs: number;
@@ -393,87 +389,25 @@ function loadLatency(): Partial<Record<ClickSource, SavedLatency>> {
 
 function LatencyCard({ midi }: { midi: MidiProvider }) {
   const [source, setSource] = useState<ClickSource>('klavier');
-  const [phase, setPhase] = useState<'bereit' | 'laeuft' | 'fertig'>('bereit');
-  const [beat, setBeat] = useState(0);
-  const [result, setResult] = useState<LatencyResult | null>(null);
   const [saved, setSaved] = useState(loadLatency);
-  const notes = useRef<number[]>([]);
-  const cleanup = useRef<(() => void) | null>(null);
+  const { phase, beat, beatText, result, start: startRun, cancel } = useLatencyRun(midi);
 
   const hasInput = !!midi.getSelectedInput()?.connected;
   const hasOutput = !!midi.getSelectedOutput()?.connected;
   const canRun = hasInput && (source === 'lautsprecher' || hasOutput);
 
-  useEffect(() => () => cleanup.current?.(), []);
-
-  const start = () => {
-    cleanup.current?.();
-    if (source === 'lautsprecher') getAudioContext(); // im Klick-Handler entsperren (iOS)
-    const interval = 60000 / LAT_BPM;
-    const t0 = midi.now() + 800;
-    const total = COUNT_IN + MEASURE;
-    const clickTimes: number[] = [];
-    for (let i = 0; i < total; i++) {
-      const t = t0 + i * interval;
-      const accent = i < COUNT_IN;
-      if (i >= COUNT_IN) clickTimes.push(t);
-      if (source === 'klavier') {
-        const n = accent ? 96 : 93; // C7 beim Einzählen, A6 zum Mitspielen
-        midi.send(noteOn(n, accent ? 90 : 70), t);
-        midi.send(noteOff(n), t + 80);
-      } else {
-        scheduleClick(t, accent);
+  const start = () =>
+    startRun(source, (r) => {
+      if (!isReliable(r)) return;
+      const next = { ...loadLatency(), [source]: { offsetMs: r.offsetMs, spreadMs: r.spreadMs, date: new Date().toISOString() } };
+      try {
+        localStorage.setItem(LATENCY_KEY, JSON.stringify(next));
+      } catch {
+        /* egal */
       }
-    }
-
-    notes.current = [];
-    const offEvent = midi.onEvent((e) => {
-      if (e.type === 'noteon') notes.current.push(e.time);
+      setSaved(next);
     });
-    const beatTimer = setInterval(() => {
-      setBeat(Math.floor((midi.now() - t0) / interval) + 1);
-    }, 50);
-    const doneTimer = setTimeout(() => {
-      finish();
-    }, t0 + total * interval + 300 - midi.now());
 
-    const finish = () => {
-      offEvent();
-      clearInterval(beatTimer);
-      clearTimeout(doneTimer);
-      cleanup.current = null;
-      const r = computeLatency(clickTimes, notes.current, interval);
-      setResult(r);
-      setPhase('fertig');
-      if (isReliable(r)) {
-        const next = { ...loadLatency(), [source]: { offsetMs: r.offsetMs, spreadMs: r.spreadMs, date: new Date().toISOString() } };
-        try {
-          localStorage.setItem(LATENCY_KEY, JSON.stringify(next));
-        } catch {
-          /* egal */
-        }
-        setSaved(next);
-      }
-    };
-    cleanup.current = () => {
-      offEvent();
-      clearInterval(beatTimer);
-      clearTimeout(doneTimer);
-      midi.cancelScheduled();
-    };
-    setResult(null);
-    setBeat(0);
-    setPhase('laeuft');
-  };
-
-  const cancel = () => {
-    cleanup.current?.();
-    cleanup.current = null;
-    setPhase('bereit');
-  };
-
-  const beatText =
-    beat <= 0 ? 'Gleich geht’s los …' : beat <= COUNT_IN ? `Einzählen ${beat} …` : `Mitspielen ${Math.min(beat - COUNT_IN, MEASURE)} / ${MEASURE}`;
   const savedHere = saved[source];
 
   return (
@@ -533,7 +467,7 @@ function LatencyCard({ midi }: { midi: MidiProvider }) {
   );
 }
 
-function LatencyResultView({ r }: { r: LatencyResult }) {
+export function LatencyResultView({ r, savedText = 'gespeichert' }: { r: LatencyResult; savedText?: string }) {
   if (r.hits === 0) {
     return <div class="banner banner-warn">Keine Anschläge erkannt. Ist der richtige Eingang gewählt?</div>;
   }
@@ -544,7 +478,7 @@ function LatencyResultView({ r }: { r: LatencyResult }) {
         <div class={`glass tile${ok ? ' tile-pos' : ' tile-warn'}`}>
           <span class="t-caption">Versatz (Median)</span>
           <span class="t-metric num">{signed(r.offsetMs)} ms</span>
-          <span class="t-micro">{ok ? 'gespeichert' : 'nicht gespeichert – bitte wiederholen'}</span>
+          <span class="t-micro">{ok ? savedText : 'nicht gespeichert – bitte wiederholen'}</span>
         </div>
         <div class="glass tile">
           <span class="t-caption">Streuung</span>

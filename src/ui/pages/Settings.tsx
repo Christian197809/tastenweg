@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useMidi } from '../../midi';
+import { useStore } from '../../storage/store';
+import { DEFAULT_CONTROL_KEYS, settingsStore, type ControlKeys, type SoundTarget } from '../../storage/settings';
+import { defaultProgress, progressStore } from '../../storage/progress';
+import { applyBackup, BackupError, downloadBackup, parseBackup } from '../../storage/backup';
+import { evenSequence, getSpeakerState, onSpeakerState, playSequence } from '../../audio/output';
+import { cancelCapture, captureNextKey } from '../../input/inputBus';
+import { IconPlay } from '../components/icons';
+import { describeKey } from '../nav';
+
+const KEY_LABELS: Record<keyof ControlKeys, string> = { repeat: 'Wiederholen', next: 'Weiter', pause: 'Pause' };
+
+export function SettingsPage() {
+  const settings = useStore(settingsStore);
+  const midi = useMidi();
+  const input = midi.getSelectedInput();
+  const output = midi.getSelectedOutput();
+  const [speaker, setSpeaker] = useState(getSpeakerState());
+  useEffect(() => onSpeakerState(setSpeaker), []);
+
+  const update = (patch: Partial<typeof settings>) => settingsStore.set((s) => ({ ...s, ...patch }));
+  const setTarget = (t: SoundTarget) => update({ soundTarget: t });
+
+  return (
+    <>
+      <div class="page-title">
+        <h1>Einstellungen</h1>
+        <div class="t-micro">Alles wird auf diesem Gerät gespeichert.</div>
+      </div>
+
+      <div class="grid-cards">
+        <section class="glass card stack-v">
+          <h2 class="t-headline">Klang</h2>
+          <div class="control-row">
+            <span class="t-caption">Ausgabe über</span>
+            <div class="segmented glass" role="group" aria-label="Klangausgabe">
+              <button aria-pressed={settings.soundTarget === 'klavier'} onClick={() => setTarget('klavier')}>
+                Klavier
+              </button>
+              <button aria-pressed={settings.soundTarget === 'lautsprecher'} onClick={() => setTarget('lautsprecher')}>
+                Gerätelautsprecher
+              </button>
+            </div>
+          </div>
+          {settings.soundTarget === 'klavier' && !output?.connected && (
+            <div class="t-micro warn">Kein MIDI-Ausgang verbunden – die App nutzt solange den Lautsprecher.</div>
+          )}
+          {speaker === 'laedt' && <div class="t-micro">Lade Flügelklang …</div>}
+          {speaker === 'fehler' && <div class="t-micro warn">Flügelklang konnte nicht geladen werden – Internet prüfen.</div>}
+          <div class="button-row">
+            <button class="btn glass" onClick={() => playSequence(evenSequence([60, 64, 67, 72], 120))}>
+              <IconPlay /> Testton
+            </button>
+          </div>
+        </section>
+
+        <section class="glass card stack-v">
+          <h2 class="t-headline">Klavier & MIDI</h2>
+          <div class="row">
+            <div class="row-tile t-micro">IN</div>
+            <div class="row-main">
+              <div class="t-label">{input?.name ?? 'Kein Eingang'}</div>
+              <div class="t-micro">{input?.connected ? 'verbunden' : 'nicht verbunden'}</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-tile t-micro">OUT</div>
+            <div class="row-main">
+              <div class="t-label">{output?.name ?? 'Kein Ausgang'}</div>
+              <div class="t-micro">{output?.connected ? 'verbunden' : 'nicht verbunden'}</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-tile t-micro">ms</div>
+            <div class="row-main">
+              <div class="t-label num">Verzögerung: {settings.latencyMs} ms</div>
+              <div class="t-micro num">
+                {settings.latencyMeasuredMs === null
+                  ? 'noch nicht gemessen'
+                  : `zuletzt gemessen: ${settings.latencyMeasuredMs < 0 ? '−' : '+'}${Math.abs(settings.latencyMeasuredMs)} ms`}
+              </div>
+            </div>
+          </div>
+          <div class="button-row">
+            <a class="btn glass" href="#/einrichtung">
+              Einrichtung wiederholen
+            </a>
+            <a class="btn glass" href="#/midi-test">
+              MIDI-Test
+            </a>
+          </div>
+        </section>
+
+        <ControlKeysCard />
+
+        <section class="glass card stack-v">
+          <h2 class="t-headline">Anzeige</h2>
+          <Toggle label="Fingernummern auf der Klaviatur" value={settings.showFingers} onChange={(v) => update({ showFingers: v })} />
+          <Toggle
+            label="Notennamen auf allen weißen Tasten"
+            value={settings.showAllNames}
+            onChange={(v) => update({ showAllNames: v })}
+          />
+        </section>
+
+        <DataCard />
+      </div>
+    </>
+  );
+}
+
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div class="control-row toggle-row">
+      <span class="t-label">{label}</span>
+      <div class="segmented glass" role="group" aria-label={label}>
+        <button aria-pressed={!value} onClick={() => onChange(false)}>
+          Aus
+        </button>
+        <button aria-pressed={value} onClick={() => onChange(true)}>
+          An
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ControlKeysCard() {
+  const settings = useStore(settingsStore);
+  const [learning, setLearning] = useState<keyof ControlKeys | null>(null);
+  useEffect(() => () => cancelCapture(), []);
+
+  const learn = async (which: keyof ControlKeys) => {
+    setLearning(which);
+    const note = await captureNextKey();
+    settingsStore.set((s) => ({ ...s, controlKeys: { ...s.controlKeys, [which]: note } }));
+    setLearning(null);
+  };
+
+  return (
+    <section class="glass card stack-v">
+      <h2 class="t-headline">Steuertasten am Klavier</h2>
+      <Toggle
+        label="Steuertasten benutzen"
+        value={settings.controlKeysEnabled}
+        onChange={(v) => settingsStore.set((s) => ({ ...s, controlKeysEnabled: v }))}
+      />
+      <div>
+        {(Object.keys(KEY_LABELS) as (keyof ControlKeys)[]).map((k) => (
+          <div class="row" key={k}>
+            <div class="row-main">
+              <div class="t-label">{KEY_LABELS[k]}</div>
+              <div class="t-micro">{learning === k ? 'Drück jetzt die gewünschte Taste am Klavier …' : describeKey(settings.controlKeys[k])}</div>
+            </div>
+            {learning === k ? (
+              <button
+                class="btn btn-sm glass"
+                onClick={() => {
+                  cancelCapture();
+                  setLearning(null);
+                }}
+              >
+                Abbrechen
+              </button>
+            ) : (
+              <button class="btn btn-sm glass" onClick={() => learn(k)} disabled={learning !== null}>
+                Ändern
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <div class="button-row">
+        <button
+          class="btn btn-sm glass"
+          onClick={() => settingsStore.set((s) => ({ ...s, controlKeys: { ...DEFAULT_CONTROL_KEYS } }))}
+        >
+          Standard (tiefstes A, H, C)
+        </button>
+      </div>
+      <div class="t-micro">Am PC: Leertaste = Weiter, Rücktaste = Wiederholen, Esc = Pause.</div>
+    </section>
+  );
+}
+
+function DataCard() {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const onFile = async (e: Event) => {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    (e.currentTarget as HTMLInputElement).value = '';
+    if (!file) return;
+    try {
+      const backup = parseBackup(await file.text());
+      const when = backup.exportedAt ? new Date(backup.exportedAt).toLocaleString('de-DE') : 'unbekannt';
+      if (!confirm(`Sicherung vom ${when} übernehmen? Dein aktueller Fortschritt auf diesem Gerät wird ersetzt.`)) return;
+      applyBackup(backup);
+      setMessage({ ok: true, text: 'Sicherung übernommen.' });
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof BackupError ? err.message : 'Die Datei konnte nicht gelesen werden.' });
+    }
+  };
+
+  const reset = () => {
+    if (!confirm('Fortschritt wirklich löschen? Sterne und Übungszeit gehen verloren. Das lässt sich nicht rückgängig machen.')) return;
+    progressStore.set(defaultProgress());
+    setMessage({ ok: true, text: 'Fortschritt zurückgesetzt.' });
+  };
+
+  return (
+    <section class="glass card stack-v">
+      <h2 class="t-headline">Daten</h2>
+      <div class="t-caption">
+        iPad (MIDIWeb Browser) und PC haben getrennte Speicher. Mit einer Sicherungsdatei nimmst du deinen Fortschritt
+        mit.
+      </div>
+      <div class="button-row">
+        <button class="btn glass" onClick={() => void downloadBackup()}>
+          Sicherung speichern
+        </button>
+        <button class="btn glass" onClick={() => fileRef.current?.click()}>
+          Sicherung laden
+        </button>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} />
+      </div>
+      {message && <div class={`t-micro ${message.ok ? 'pos' : 'neg'}`}>{message.text}</div>}
+      <div class="button-row">
+        <button class="btn btn-sm btn-danger" onClick={reset}>
+          Fortschritt zurücksetzen
+        </button>
+      </div>
+    </section>
+  );
+}
