@@ -402,6 +402,7 @@ function StepBody({
         <Score
           notes={step.notes.map((x, i) => ({
             note: x.note,
+            staff: x.hand === 'links' ? 'bass' : x.hand === 'rechts' ? 'treble' : undefined,
             state: demoIndex === null && i < run.step.pos ? 'done' : i === current ? 'current' : 'normal',
           }))}
         />

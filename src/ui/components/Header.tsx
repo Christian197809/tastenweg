@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { IconCable, IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconTimer, IconNote } from './icons';
+import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconTimer, IconNote, IconBook } from './icons';
 
 const THEME_KEY = 'el-theme';
 
@@ -37,16 +37,19 @@ export function Header({ route }: { route: string }) {
         <a href="#/" aria-current={route === '/' ? 'page' : undefined}>
           <IconMap /> Lernpfad
         </a>
+        <a href="#/lieder" aria-current={route === '/lieder' || route.startsWith('/lied/') ? 'page' : undefined}>
+          <IconBook /> Lieder
+        </a>
         <a href="#/notenlesen" aria-current={route === '/notenlesen' ? 'page' : undefined}>
           <IconNote /> Noten lesen
         </a>
         <a href="#/metronom" aria-current={route === '/metronom' ? 'page' : undefined}>
           <IconTimer /> Metronom
         </a>
-        <a href="#/midi-test" aria-current={route === '/midi-test' ? 'page' : undefined}>
-          <IconCable /> MIDI-Test
-        </a>
-        <a href="#/einstellungen" aria-current={route === '/einstellungen' || route === '/einrichtung' ? 'page' : undefined}>
+        <a
+          href="#/einstellungen"
+          aria-current={route === '/einstellungen' || route === '/einrichtung' || route === '/midi-test' ? 'page' : undefined}
+        >
           <IconSettings /> Einstellungen
         </a>
       </nav>

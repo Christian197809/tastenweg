@@ -7,6 +7,7 @@ import { SetupPage } from './pages/Setup';
 import { SettingsPage } from './pages/Settings';
 import { MetronomePage } from './pages/MetronomePage';
 import { TrainerPage } from './pages/Trainer';
+import { SongListPage, SongPage } from './pages/Songs';
 
 function currentRoute(): string {
   const h = location.hash.replace(/^#/, '');
@@ -16,6 +17,9 @@ function currentRoute(): string {
 function Page({ route }: { route: string }) {
   const lesson = /^\/lektion\/([\w-]+)$/.exec(route);
   if (lesson) return <LessonPage id={lesson[1]} />;
+  const song = /^\/lied\/([\w-]+)$/.exec(route);
+  if (song) return <SongPage id={song[1]} />;
+  if (route === '/lieder') return <SongListPage />;
   if (route === '/midi-test') return <MidiTestPage />;
   if (route === '/einrichtung') return <SetupPage />;
   if (route === '/einstellungen') return <SettingsPage />;

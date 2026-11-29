@@ -6,7 +6,7 @@ import { isBlackKey, noteName } from '../../midi/notes';
  * der Keyboard-Komponente mit demselben Bereich (low/high).
  */
 
-export type FallingState = 'offen' | 'genau' | 'knapp' | 'falsch';
+export type FallingState = 'offen' | 'genau' | 'knapp' | 'falsch' | 'begleitung';
 
 export interface FallingNote {
   /** null = beliebige Taste (breiter Balken). */
@@ -59,6 +59,7 @@ function readColors() {
     any: v('--chart-2'),
     line: v('--hairline'),
     bar: v('--ink-faint'),
+    accomp: v('--chart-3'),
     hit: v('--accent-line'),
     label: v('--on-accent'),
     font: cs.getPropertyValue('--font-sans').trim() || 'sans-serif',
@@ -140,8 +141,10 @@ export function FallingNotes(props: Props) {
           nw = g.w * w - 3;
         }
         const color =
-          n.state === 'genau' ? colors.good : n.state === 'knapp' ? colors.ok : n.state === 'falsch' ? colors.bad : n.note === null ? colors.any : colors.open;
-        ctx.globalAlpha = n.state === 'offen' ? 1 : 0.85;
+          n.state === 'begleitung'
+            ? colors.accomp
+            : n.state === 'genau' ? colors.good : n.state === 'knapp' ? colors.ok : n.state === 'falsch' ? colors.bad : n.note === null ? colors.any : colors.open;
+        ctx.globalAlpha = n.state === 'offen' ? 1 : n.state === 'begleitung' ? 0.45 : 0.85;
         ctx.fillStyle = color;
         const top = Math.max(0, yTop);
         const bottom = Math.min(hitY, yBottom);

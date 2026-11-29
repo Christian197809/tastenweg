@@ -7,7 +7,7 @@ import { isBlackKey } from '../../midi/notes';
  */
 
 export type Clef = 'treble' | 'bass';
-export type ScoreNoteState = 'normal' | 'current' | 'done' | 'wrong';
+export type ScoreNoteState = 'normal' | 'current' | 'done' | 'wrong' | 'begleitung';
 
 export interface ScoreNote {
   note: number;
@@ -16,6 +16,8 @@ export interface ScoreNote {
   /** Beginn in Schlägen (für Pausen zwischen Noten). */
   beat?: number;
   state?: ScoreNoteState;
+  /** System im Klaviersatz; ohne Angabe: nach `clef` bzw. Tonhöhe. */
+  staff?: Clef;
 }
 
 interface Props {
@@ -67,7 +69,7 @@ function durCode(beats: number): string {
 function colors() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n: string) => cs.getPropertyValue(n).trim();
-  return { ink: v('--ink'), current: v('--chart-2'), done: v('--positive'), wrong: v('--negative') };
+  return { ink: v('--ink'), current: v('--chart-2'), done: v('--positive'), wrong: v('--negative'), faint: v('--ink-faint') };
 }
 
 export function Score({ notes, clef, beatsPerBar = 4, scale, timeSignature = true }: Props) {
@@ -108,120 +110,158 @@ export function Score({ notes, clef, beatsPerBar = 4, scale, timeSignature = tru
   );
 }
 
+type Item = { kind: 'note'; n: ScoreNote } | { kind: 'rest'; beats: number };
+
+/** Noten eines Systems in Takte aufteilen; Lücken werden mit Pausen gefüllt. */
+function toMeasures(notes: ScoreNote[], beatsPerBar: number, totalBeats: number): Item[][] {
+  const measures: Item[][] = [];
+  let current: Item[] = [];
+  let inBar = 0;
+  let pos = 0;
+  const push = (it: Item, beats: number) => {
+    current.push(it);
+    inBar += beats;
+    if (inBar >= beatsPerBar - 1e-6) {
+      measures.push(current);
+      current = [];
+      inBar = 0;
+    }
+  };
+  const rest = (until: number) => {
+    let gap = until - pos;
+    while (gap > 1e-6) {
+      const room = beatsPerBar - inBar;
+      const r = Math.min(gap, room, inBar === 0 && gap >= beatsPerBar ? beatsPerBar : gap >= 2 && inBar % 2 === 0 ? 2 : 1);
+      push({ kind: 'rest', beats: r }, r);
+      gap -= r;
+      pos += r;
+    }
+  };
+  for (const n of [...notes].sort((a, b) => (a.beat ?? 0) - (b.beat ?? 0))) {
+    rest(n.beat ?? pos);
+    push({ kind: 'note', n }, n.duration!);
+    pos = (n.beat ?? pos) + n.duration!;
+  }
+  rest(totalBeats);
+  if (current.length) measures.push(current);
+  return measures;
+}
+
 function draw(
   vf: VF,
   el: HTMLElement,
-  notes: ScoreNote[],
+  notesIn: ScoreNote[],
   clef: Clef,
-  beatsPerBar: number,
+  beatsPerBarIn: number,
   width: number,
   scaleIn: number | undefined,
-  timeSignature: boolean,
+  timeSignatureIn: boolean,
 ) {
-  const { Renderer, Stave, StaveNote, Voice, Formatter, Accidental, Beam } = vf;
+  const { Renderer, Stave, StaveNote, Voice, Formatter, Accidental, Beam, StaveConnector } = vf;
   const c = colors();
   const s = scaleIn ?? (width > 900 ? 1.6 : width > 600 ? 1.4 : 1.15);
-  const logicalW = width / s;
-  const timed = notes.length > 0 && notes.every((n) => n.duration !== undefined);
 
-  // In Takte aufteilen (mit Pausen in Lücken), sonst eine Zeile ohne Taktstriche
-  type Item = { kind: 'note'; n: ScoreNote } | { kind: 'rest'; beats: number };
-  const measures: Item[][] = [];
-  if (timed) {
-    let pos = 0;
-    let current: Item[] = [];
-    let inBar = 0;
-    const push = (it: Item, beats: number) => {
-      current.push(it);
-      inBar += beats;
-      if (inBar >= beatsPerBar - 1e-6) {
-        measures.push(current);
-        current = [];
-        inBar = 0;
-      }
-    };
-    for (const n of notes) {
-      const start = n.beat ?? pos;
-      let gap = start - pos;
-      while (gap > 1e-6) {
-        const r = Math.min(gap, beatsPerBar - inBar, gap >= 2 && inBar % 2 === 0 ? 2 : 1);
-        push({ kind: 'rest', beats: r }, r);
-        gap -= r;
-      }
-      push({ kind: 'note', n }, n.duration!);
-      pos = start + n.duration!;
-    }
-    if (current.length) measures.push(current);
-  } else {
-    measures.push(notes.map((n) => ({ kind: 'note' as const, n })));
-  }
+  // Ohne Dauern: Viertel nacheinander, ein „Takt“ ohne Taktangabe und Taktstriche
+  const timed = notesIn.length > 0 && notesIn.every((n) => n.duration !== undefined);
+  const notes = timed ? notesIn : notesIn.map((n, i) => ({ ...n, beat: i, duration: 1 }));
+  const beatsPerBar = timed ? beatsPerBarIn : Math.max(1, notes.length);
+  const timeSignature = timed && timeSignatureIn;
 
-  // Zeilen bilden: Taktbreite nach Notenzahl
-  const firstExtra = 70 + (timed && timeSignature ? 30 : 0);
-  const measureW = (m: Item[], first: boolean) => Math.max(timed ? 120 : 200, m.length * (timed ? 46 : 52)) + (first ? firstExtra : 0);
-  const rows: Item[][][] = [];
-  let row: Item[][] = [];
+  const staffOf = (n: ScoreNote): Clef => n.staff ?? clef;
+  const staves: Clef[] = [...new Set(notes.map(staffOf))].sort((a) => (a === 'treble' ? -1 : 1));
+  if (!staves.length) staves.push(clef);
+  const grand = staves.length > 1;
+  // Klaviersatz braucht doppelt so viel Höhe – etwas kleiner zeichnen
+  const sc = grand ? Math.min(s, 1.3) : s;
+  const total = Math.ceil(Math.max(...notes.map((n) => (n.beat ?? 0) + n.duration!)) / beatsPerBar - 1e-9) * beatsPerBar;
+  const perStaff = staves.map((st) => toMeasures(notes.filter((n) => staffOf(n) === st), beatsPerBar, total));
+  const measureCount = Math.max(...perStaff.map((m) => m.length));
+
+  const logicalW = width / sc;
+  const left = grand ? 22 : 5;
+  const firstExtra = 70 + (timeSignature ? 30 : 0);
+  const measureW = (mi: number, first: boolean) => {
+    const count = Math.max(...perStaff.map((m) => m[mi]?.length ?? 1));
+    return Math.max(timed ? 120 : 200, count * (timed ? 46 : 52)) + (first ? firstExtra : 0);
+  };
+  const rows: number[][] = [];
+  let row: number[] = [];
   let used = 0;
-  for (const m of measures) {
-    const w = measureW(m, row.length === 0);
-    if (row.length && used + w > logicalW - 10) {
+  for (let mi = 0; mi < measureCount; mi++) {
+    const w = measureW(mi, row.length === 0);
+    if (row.length && used + w > logicalW - left - 5) {
       rows.push(row);
       row = [];
       used = 0;
     }
-    row.push(m);
-    used += measureW(m, row.length === 1);
+    row.push(mi);
+    used += measureW(mi, row.length === 1);
   }
   if (row.length) rows.push(row);
 
-  const rowH = 110;
+  const staffGap = 95;
+  const rowH = staves.length * staffGap + (grand ? 25 : 15);
   const renderer = new Renderer(el as HTMLDivElement, Renderer.Backends.SVG);
-  renderer.resize(width, Math.ceil(rows.length * rowH * s + 10));
+  renderer.resize(width, Math.ceil(rows.length * rowH * sc + 10));
   const ctx = renderer.getContext();
-  ctx.scale(s, s);
+  ctx.scale(sc, sc);
   ctx.setFillStyle(c.ink);
   ctx.setStrokeStyle(c.ink);
 
-  rows.forEach((r, ri) => {
-    const natural = r.map((m, i) => measureW(m, i === 0));
-    const total = natural.reduce((a, b) => a + b, 0);
-    // Letzte Zeile nicht künstlich strecken, wenn sie kurz ist
-    const stretch = ri < rows.length - 1 || total > logicalW * 0.6 ? (logicalW - 10) / total : 1;
-    let x = 5;
-    r.forEach((m, mi) => {
-      const w = natural[mi] * stretch;
-      const stave = new Stave(x, ri * rowH, w);
-      if (mi === 0) {
-        stave.addClef(clef);
-        if (ri === 0 && timed && timeSignature) stave.addTimeSignature(`${beatsPerBar}/4`);
-      }
-      if (!timed) stave.setEndBarType(vf.Barline.type.NONE);
-      stave.setContext(ctx).draw();
+  const colorOf = (st?: ScoreNoteState) =>
+    st === 'current' ? c.current : st === 'done' ? c.done : st === 'wrong' ? c.wrong : st === 'begleitung' ? c.faint : c.ink;
 
-      const tickables = m.map((it) => {
-        if (it.kind === 'rest') {
-          return new StaveNote({ keys: [clef === 'bass' ? 'd/3' : 'b/4'], duration: `${durCode(it.beats)}r`, clef });
+  rows.forEach((r, ri) => {
+    const natural = r.map((mi, i) => measureW(mi, i === 0));
+    const sum = natural.reduce((a, b) => a + b, 0);
+    const stretch = ri < rows.length - 1 || sum > logicalW * 0.6 ? (logicalW - left - 5) / sum : 1;
+    let x = left;
+    r.forEach((mi, i) => {
+      const w = natural[i] * stretch;
+      const staveObjs = staves.map((st, si) => {
+        const stave = new Stave(x, ri * rowH + si * staffGap, w);
+        if (i === 0) {
+          stave.addClef(st);
+          if (ri === 0 && timeSignature) stave.addTimeSignature(`${beatsPerBar}/4`);
         }
-        const n = it.n;
-        const code = timed ? durCode(n.duration!) : 'q';
-        const sn = new StaveNote({ keys: [vfKey(n.note)], duration: code, clef, autoStem: true });
-        if (code.endsWith('d')) vf.Dot.buildAndAttach([sn], { all: true });
-        if (isBlackKey(n.note)) sn.addModifier(new Accidental('#'), 0);
-        const col = n.state === 'current' ? c.current : n.state === 'done' ? c.done : n.state === 'wrong' ? c.wrong : c.ink;
-        sn.setStyle({ fillStyle: col, strokeStyle: col });
-        return sn;
+        if (!timed) stave.setEndBarType(vf.Barline.type.NONE);
+        stave.setContext(ctx).draw();
+        return stave;
       });
-      if (!tickables.length) {
-        x += w;
-        return;
+      if (grand) {
+        if (i === 0) new StaveConnector(staveObjs[0], staveObjs[1]).setType('brace').setContext(ctx).draw();
+        new StaveConnector(staveObjs[0], staveObjs[1]).setType('singleLeft').setContext(ctx).draw();
+        if (i === r.length - 1) new StaveConnector(staveObjs[0], staveObjs[1]).setType('singleRight').setContext(ctx).draw();
       }
-      const voice = new Voice({ numBeats: beatsPerBar, beatValue: 4 });
-      voice.setMode(Voice.Mode.SOFT);
-      voice.addTickables(tickables);
-      const beams = timed ? Beam.generateBeams(tickables.filter((t) => !t.isRest())) : [];
-      new Formatter().joinVoices([voice]).format([voice], w - (mi === 0 ? firstExtra : 0) - 20);
-      voice.draw(ctx, stave);
-      beams.forEach((b) => b.setStyle({ fillStyle: c.ink, strokeStyle: c.ink }).setContext(ctx).draw());
+
+      const voices: InstanceType<VF['Voice']>[] = [];
+      const allBeams: InstanceType<VF['Beam']>[] = [];
+      staves.forEach((st, si) => {
+        const items = perStaff[si][mi] ?? [{ kind: 'rest' as const, beats: beatsPerBar }];
+        const tickables = items.map((it) => {
+          if (it.kind === 'rest') {
+            return new StaveNote({ keys: [st === 'bass' ? 'd/3' : 'b/4'], duration: `${durCode(it.beats)}r`, clef: st });
+          }
+          const n = it.n;
+          const code = durCode(n.duration!);
+          const sn = new StaveNote({ keys: [vfKey(n.note)], duration: code, clef: st, autoStem: true });
+          if (code.endsWith('d')) vf.Dot.buildAndAttach([sn], { all: true });
+          if (isBlackKey(n.note)) sn.addModifier(new Accidental('#'), 0);
+          const col = colorOf(n.state);
+          sn.setStyle({ fillStyle: col, strokeStyle: col });
+          return sn;
+        });
+        const voice = new Voice({ numBeats: beatsPerBar, beatValue: 4 });
+        voice.setMode(Voice.Mode.SOFT);
+        voice.addTickables(tickables);
+        voices.push(voice);
+        if (timed) allBeams.push(...Beam.generateBeams(tickables.filter((t) => !t.isRest())));
+      });
+      const formatter = new Formatter();
+      voices.forEach((v) => formatter.joinVoices([v]));
+      formatter.format(voices, w - (i === 0 ? firstExtra : 0) - 20);
+      voices.forEach((v, si) => v.draw(ctx, staveObjs[si]));
+      allBeams.forEach((b) => b.setStyle({ fillStyle: c.ink, strokeStyle: c.ink }).setContext(ctx).draw());
       x += w;
     });
   });

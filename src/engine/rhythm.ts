@@ -54,11 +54,16 @@ export function beatsToMs(beat: number, bpm: number): number {
   return (beat * 60000) / bpm;
 }
 
-/** Suchfenster je Note: höchstens die halbe Lücke zu den Nachbarn. */
+/**
+ * Suchfenster je Note: höchstens die halbe Lücke zum vorigen/nächsten Zeitpunkt.
+ * Gleichzeitige Noten (Akkord, beide Hände) teilen sich denselben Zeitpunkt.
+ */
 function windows(expected: TimedNote[], max: number): number[] {
-  return expected.map((e, i) => {
-    const prev = i > 0 ? e.time - expected[i - 1].time : Infinity;
-    const next = i < expected.length - 1 ? expected[i + 1].time - e.time : Infinity;
+  const times = [...new Set(expected.map((e) => e.time))].sort((a, b) => a - b);
+  return expected.map((e) => {
+    const i = times.indexOf(e.time);
+    const prev = i > 0 ? e.time - times[i - 1] : Infinity;
+    const next = i < times.length - 1 ? times[i + 1] - e.time : Infinity;
     return Math.min(max, prev / 2, next / 2);
   });
 }
@@ -82,25 +87,26 @@ export function evaluateRhythm(
 ): RhythmEvaluation {
   const win = windows(expected, o.maxWindowMs);
   const used = new Set<number>();
-  const grades: Grade[] = expected.map((e, i) => {
-    // Beste passende Taste im Fenster
-    let best = -1;
-    let bestDist = Infinity;
+  // 1. Durchgang: passende Tasten zuordnen (zuerst die nächstgelegenen)
+  const matched: (Grade | null)[] = expected.map(() => null);
+  const pairs: { i: number; j: number; d: number }[] = [];
+  expected.forEach((e, i) =>
     played.forEach((p, j) => {
-      if (used.has(j)) return;
       if (e.note !== null && p.note !== e.note) return;
       const d = Math.abs(p.time - e.time);
-      if (d <= win[i] && d < bestDist) {
-        best = j;
-        bestDist = d;
-      }
-    });
-    if (best >= 0) {
-      used.add(best);
-      return { ...gradeDelta(played[best].time - e.time, o), playedIndex: best };
-    }
+      if (d <= win[i]) pairs.push({ i, j, d });
+    }),
+  );
+  pairs.sort((x, y) => x.d - y.d);
+  for (const { i, j } of pairs) {
+    if (matched[i] || used.has(j)) continue;
+    used.add(j);
+    matched[i] = { ...gradeDelta(played[j].time - expected[i].time, o), playedIndex: j };
+  }
+  // 2. Durchgang: Rest ist offen, falsche Taste oder verpasst
+  const grades: Grade[] = expected.map((e, i) => {
+    if (matched[i]) return matched[i]!;
     if (e.time + win[i] > now) return { kind: 'offen', score: 0 };
-    // Falsche Taste im Fenster?
     const wrong = played.findIndex((p, j) => !used.has(j) && Math.abs(p.time - e.time) <= win[i]);
     if (wrong >= 0) {
       used.add(wrong);

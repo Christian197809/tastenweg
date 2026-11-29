@@ -142,6 +142,13 @@ export const IconNote = () => (
   </Icon>
 );
 
+export const IconBook = () => (
+  <Icon>
+    <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" />
+    <path d="M4 21V5M8 7h7" />
+  </Icon>
+);
+
 export const IconClose = () => (
   <Icon>
     <path d="M6 6l12 12M18 6 6 18" />

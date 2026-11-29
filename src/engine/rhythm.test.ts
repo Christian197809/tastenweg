@@ -84,3 +84,31 @@ describe('Rhythmus-Bewertung', () => {
     expect(rhythmTip(early)).toContain('voraus');
   });
 });
+
+describe('Beide Hände gleichzeitig', () => {
+  it('bewertet gleichzeitige Noten unabhängig voneinander', () => {
+    const both: TimedNote[] = [
+      { note: 48, time: 0 },
+      { note: 60, time: 0 },
+      { note: 62, time: 1000 },
+    ];
+    const ev = evaluateRhythm(both, [
+      { note: 60, time: 15 },
+      { note: 48, time: 40 },
+      { note: 62, time: 990 },
+    ]);
+    expect(ev.counts.genau).toBe(3);
+    expect(ev.extras).toHaveLength(0);
+  });
+
+  it('fehlt eine Hand, ist nur deren Note verpasst', () => {
+    const ev = evaluateRhythm(
+      [
+        { note: 48, time: 0 },
+        { note: 60, time: 0 },
+      ],
+      [{ note: 60, time: 0 }],
+    );
+    expect(ev.grades.map((g) => g.kind)).toEqual(['verpasst', 'genau']);
+  });
+});

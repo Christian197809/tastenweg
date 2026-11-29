@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Step } from '../../content/types';
+import type { RhythmNote, Step } from '../../content/types';
+import type { JSX } from 'preact';
 import { evaluateRhythm, rhythmTip, RHYTHM_PASS, type RhythmEvaluation, type TimedNote } from '../../engine/rhythm';
 import { click, clickDelayMs, stopMetronomeClicks, unlockMetronome } from '../../audio/metronome';
 import { playNote, prepareOutput, stopAll } from '../../audio/output';
@@ -26,12 +27,23 @@ interface Props {
   complete: boolean;
   /** Notenschrift statt fallender Noten. */
   notation: boolean;
+  /** Begleitung, die die App spielt (überschreibt step.accompaniment). */
+  accompaniment?: RhythmNote[];
+  /** Nach der Auswertung automatisch neu starten (Abschnitt in Schleife). */
+  loop?: boolean;
+  /** Zusätzliche Bedienelemente (z. B. Hand-/Abschnittswahl im Liederbuch). */
+  extraControls?: JSX.Element;
+  /** Startwert fürs Tempo (0,5–1). */
+  initialTempo?: number;
 }
 
-export function RhythmStep({ step, onResult, actionRef, complete, notation }: Props) {
+export function RhythmStep({ step, onResult, actionRef, complete, notation, accompaniment: accIn, loop = false, extraControls, initialTempo = 1 }: Props) {
+  const accompaniment = accIn ?? step.accompaniment ?? [];
+  const loopRef = useRef(loop);
+  loopRef.current = loop;
   const settings = useStore(settingsStore);
   const active = useActiveNotes();
-  const [tempo, setTempo] = useState(1);
+  const [tempo, setTempo] = useState(initialTempo);
   const [phase, setPhase] = useState<Phase>('bereit');
   const [startAt, setStartAt] = useState<number | null>(null);
   const [evaluation, setEvaluation] = useState<RhythmEvaluation | null>(null);
@@ -46,14 +58,15 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation }: Pr
   const bpm = step.bpm * tempo;
   const beatMs = 60000 / bpm;
   const countIn = (step.countInBars ?? 1) * bpb;
-  const totalBeats = Math.ceil(Math.max(...step.notes.map((x) => x.beat + x.duration)) / bpb) * bpb;
+  const allNotes = [...step.notes, ...accompaniment];
+  const totalBeats = Math.ceil(Math.max(...allNotes.map((x) => x.beat + x.duration)) / bpb) * bpb;
 
   const lowHigh = useMemo(() => {
     if (step.view) return { low: step.view.low, high: step.view.high };
-    const ns = step.notes.filter((x) => x.note !== null).map((x) => x.note as number);
+    const ns = allNotes.filter((x) => x.note !== null).map((x) => x.note as number);
     if (!ns.length) return { low: 48, high: 72 };
-    return { low: Math.min(...ns) - 2, high: Math.max(...ns) + 2 };
-  }, [step]);
+    return { low: Math.floor(Math.min(...ns) / 12) * 12, high: Math.max(Math.ceil((Math.max(...ns) + 1) / 12) * 12, Math.min(...ns) + 12) };
+  }, [step, accompaniment]);
 
   const expectedRef = useRef<TimedNote[]>([]);
 
@@ -89,6 +102,9 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation }: Pr
     expectedRef.current = step.notes.map((x) => ({ note: x.note, time: x.beat * beatMs + delay }));
     played.current = [];
     for (let b = -countIn; b < totalBeats; b++) click(begin + b * beatMs, ((b % bpb) + bpb) % bpb === 0);
+    for (const x of accompaniment) {
+      if (x.note !== null) playNote(x.note, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.95, velocity: 62 });
+    }
     if (demo) {
       for (const x of step.notes) {
         playNote(x.note ?? 72, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.9, velocity: x.note === null ? 50 : 80 });
@@ -110,6 +126,13 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation }: Pr
         setEvaluation(ev);
         setPhase('auswertung');
         onResult(ev.score, step.notes.length);
+        if (loopRef.current) {
+          timers.current.push(
+            setTimeout(() => {
+              if (loopRef.current && phaseRef.current === 'auswertung') void start(false);
+            }, 1800),
+          );
+        }
       }, begin + totalBeats * beatMs + 450 - performance.now()),
     );
     setEvaluation(null);
@@ -175,6 +198,10 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation }: Pr
     }
     return { note: x.note, time: x.beat * beatMs, durationMs: x.duration * beatMs, finger: settings.showFingers ? x.finger : undefined, state };
   });
+  const fallingAll: FallingNote[] = [
+    ...accompaniment.map((x): FallingNote => ({ note: x.note, time: x.beat * beatMs, durationMs: x.duration * beatMs, state: 'begleitung' })),
+    ...fallingNotes,
+  ];
 
   // Nächste Taste(n) markieren
   const [nowMs, setNowMs] = useState(0);
@@ -202,23 +229,26 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation }: Pr
   return (
     <div class="stack-v rhythm-step">
       <div class="rhythm-stage">
-        {notation && step.notes.every((x) => x.note !== null) && (
+        {notation && allNotes.every((x) => x.note !== null) && (
           <div class="glass card score-card">
             <Score
               beatsPerBar={bpb}
-              notes={step.notes.map((x, i) => {
-                const st = fallingNotes[i].state;
-                const t = x.beat * beatMs;
-                const isCurrent = running && st === 'offen' && t - nowMs < beatMs * 0.9 && t - nowMs > -beatMs * 0.5;
-                const state: ScoreNoteState = st === 'genau' || st === 'knapp' ? 'done' : st === 'falsch' ? 'wrong' : isCurrent ? 'current' : 'normal';
-                return { note: x.note as number, duration: x.duration, beat: x.beat, state };
-              })}
+              notes={[
+                ...step.notes.map((x, i) => {
+                  const st = fallingNotes[i].state;
+                  const t = x.beat * beatMs;
+                  const isCurrent = running && st === 'offen' && t - nowMs < beatMs * 0.9 && t - nowMs > -beatMs * 0.5;
+                  const state: ScoreNoteState = st === 'genau' || st === 'knapp' ? 'done' : st === 'falsch' ? 'wrong' : isCurrent ? 'current' : 'normal';
+                  return { note: x.note as number, duration: x.duration, beat: x.beat, state, staff: staffOf(x) };
+                }),
+                ...accompaniment.map((x) => ({ note: x.note as number, duration: x.duration, beat: x.beat, state: 'begleitung' as const, staff: staffOf(x) })),
+              ]}
             />
           </div>
         )}
-        {(!notation || step.notes.some((x) => x.note === null)) && settings.showFallingNotes && (
+        {(!notation || allNotes.some((x) => x.note === null)) && settings.showFallingNotes && (
           <FallingNotes
-            notes={fallingNotes}
+            notes={fallingAll}
             low={lowHigh.low}
             high={lowHigh.high}
             startAt={running ? startAt : null}
@@ -265,6 +295,7 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation }: Pr
         </div>
       )}
 
+      {extraControls}
       <div class="lesson-controls">
         <div class="button-row">
           <div class="segmented glass" role="group" aria-label="Tempo">
@@ -291,4 +322,11 @@ export function RhythmStep({ step, onResult, actionRef, complete, notation }: Pr
       </div>
     </div>
   );
+}
+
+/** Linke Hand im Bassschlüssel, rechte im Violinschlüssel; sonst nach Tonhöhe. */
+function staffOf(x: RhythmNote): 'treble' | 'bass' {
+  if (x.hand === 'links') return 'bass';
+  if (x.hand === 'rechts') return 'treble';
+  return (x.note ?? 60) < 60 ? 'bass' : 'treble';
 }

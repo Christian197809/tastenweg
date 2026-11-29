@@ -13,10 +13,12 @@ export interface Progress {
   practice: Record<string, number>;
   /** Fehler pro Note (für spätere Wiederholung schwacher Stellen). */
   noteMistakes: Record<string, number>;
+  /** Liederbuch: bestes Ergebnis je „liedId:hand:abschnitt“ (0–1). */
+  songs: Record<string, number>;
 }
 
 export function defaultProgress(): Progress {
-  return { lessons: {}, practice: {}, noteMistakes: {} };
+  return { lessons: {}, practice: {}, noteMistakes: {}, songs: {} };
 }
 
 function numRecord(raw: unknown): Record<string, number> {
@@ -42,6 +44,7 @@ export function normalizeProgress(raw: unknown): Progress {
   }
   p.practice = numRecord(raw.practice);
   p.noteMistakes = numRecord(raw.noteMistakes);
+  p.songs = Object.fromEntries(Object.entries(numRecord(raw.songs)).map(([k, v]) => [k, Math.min(1, v)]));
   return p;
 }
 
@@ -85,6 +88,10 @@ export function adjustNoteMistake(p: Progress, note: number, correct: boolean): 
   const cur = p.noteMistakes[key] ?? 0;
   const next = correct ? Math.max(0, cur - 0.5) : cur + 1;
   return { ...p, noteMistakes: { ...p.noteMistakes, [key]: next } };
+}
+
+export function recordSongResult(p: Progress, key: string, score: number): Progress {
+  return { ...p, songs: { ...p.songs, [key]: Math.max(p.songs[key] ?? 0, Math.max(0, Math.min(1, score))) } };
 }
 
 export function addPracticeSeconds(p: Progress, seconds: number, now = new Date()): Progress {

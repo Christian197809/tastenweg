@@ -96,6 +96,8 @@ export type Step =
       notes: RhythmNote[];
       view?: KeyboardView;
       notation?: boolean;
+      /** Diese Noten spielt die App dazu (Begleitmodus), sie werden nicht bewertet. */
+      accompaniment?: RhythmNote[];
     };
 
 export interface Lesson {
@@ -167,4 +169,52 @@ export function rhythm(hand: Hand, spec: string, fingers?: Finger[]): RhythmNote
 /** Tippübung: Notenwerte in Schlägen, jede Taste zählt. taps('1 1 2') */
 export function taps(spec: string): RhythmNote[] {
   return rhythm('rechts', spec.trim().split(/\s+/).map((d) => `X:${d}`).join(' '));
+}
+
+// -----------------------------------------------------------------------------
+// Lieder
+
+export interface SongSection {
+  name: string;
+  /** Beginn und Ende in Schlägen. */
+  from: number;
+  to: number;
+}
+
+export interface Song {
+  id: string;
+  title: string;
+  /** Herkunft (alle Lieder sind gemeinfrei). */
+  origin: string;
+  bpm: number;
+  beatsPerBar: number;
+  right: RhythmNote[];
+  left: RhythmNote[];
+  sections: SongSection[];
+}
+
+export type HandChoice = 'rechts' | 'links' | 'beide';
+
+/** Noten eines Abschnitts, auf Schlag 0 verschoben. */
+export function sliceNotes(notes: RhythmNote[], from: number, to: number): RhythmNote[] {
+  return notes.filter((x) => x.beat >= from - 1e-6 && x.beat < to - 1e-6).map((x) => ({ ...x, beat: x.beat - from }));
+}
+
+/**
+ * Teilt ein Lied für eine Übung auf: was der Spieler spielt und was die App
+ * (im Begleitmodus) dazu spielt.
+ */
+export function songParts(song: Song, hand: HandChoice, accompany: boolean, from = 0, to = Infinity) {
+  const end = Math.min(to, songLength(song));
+  const r = sliceNotes(song.right, from, end);
+  const l = sliceNotes(song.left, from, end);
+  if (hand === 'beide') return { notes: [...r, ...l].sort((a, b) => a.beat - b.beat), accompaniment: [] as RhythmNote[] };
+  const mine = hand === 'rechts' ? r : l;
+  const other = hand === 'rechts' ? l : r;
+  return { notes: mine, accompaniment: accompany ? other : [] };
+}
+
+export function songLength(song: Song): number {
+  const all = [...song.right, ...song.left];
+  return Math.max(...all.map((x) => x.beat + x.duration));
 }
