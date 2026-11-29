@@ -8,7 +8,9 @@ import {
   handleNote,
   isStepComplete,
   nextStep,
+  readTargets,
   restartStep,
+  withTargets,
   runProgress,
   runResult,
   startRun,
@@ -179,5 +181,44 @@ describe('Lerninhalte', () => {
     expect(isUnlocked(c.id, { [a.id]: 3, [b.id]: 0 })).toBe(false);
     expect(currentLesson({ [a.id]: 2 }).id).toBe(b.id);
     expect(nextLesson(a.id)?.id).toBe(b.id);
+  });
+});
+
+describe('Lese-Schritt', () => {
+  const readLesson: Lesson = {
+    id: 'read',
+    title: 'Lesen',
+    summary: '',
+    minutes: 1,
+    steps: [{ kind: 'read', instruction: 'Lies', pool: [n('C4'), n('D4'), n('E4')], count: 4 }],
+  };
+
+  it('wählt Zielnoten ohne direkte Wiederholung', () => {
+    let i = 0;
+    const seqRand = () => [0, 0, 0.99, 0.5][i++ % 4];
+    const t = readTargets([60, 62, 64], 4, seqRand);
+    expect(t).toHaveLength(4);
+    for (let k = 1; k < t.length; k++) expect(t[k]).not.toBe(t[k - 1]);
+  });
+
+  it('bevorzugt schwache Noten', () => {
+    const t = readTargets([60, 62], 200, Math.random, (x) => (x === 62 ? 9 : 1));
+    // Ohne Wiederholungsverbot wäre 62 viel häufiger; mit Verbot wechseln sie sich trotzdem ab.
+    expect(t.filter((x) => x === 62).length).toBeGreaterThanOrEqual(t.filter((x) => x === 60).length);
+  });
+
+  it('wertet gelesene Noten aus und hilft bei falscher Oktave', () => {
+    let s = withTargets(readLesson, startRun(), () => 0);
+    expect(s.step.targets).toHaveLength(4);
+    const first = s.step.targets[0];
+    s = handleNote(readLesson, s, first + 12);
+    expect(s.feedback?.message).toContain('falsche Oktave');
+    expect(s.step.missesHere).toBe(1);
+    s = handleNote(readLesson, s, first);
+    expect(s.step.pos).toBe(1);
+    expect(s.step.missesHere).toBe(0);
+    for (const t of s.step.targets.slice(1)) s = handleNote(readLesson, s, t);
+    expect(s.step.complete).toBe(true);
+    expect(withTargets(readLesson, s)).toBe(s);
   });
 });

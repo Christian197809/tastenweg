@@ -135,6 +135,13 @@ export const IconCheck = () => (
   </Icon>
 );
 
+export const IconNote = () => (
+  <Icon>
+    <circle cx="8" cy="18" r="3" />
+    <path d="M11 18V4l8 3v4l-8-3" />
+  </Icon>
+);
+
 export const IconClose = () => (
   <Icon>
     <path d="M6 6l12 12M18 6 6 18" />

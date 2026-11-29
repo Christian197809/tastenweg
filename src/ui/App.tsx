@@ -6,6 +6,7 @@ import { LessonPage } from './pages/Lesson';
 import { SetupPage } from './pages/Setup';
 import { SettingsPage } from './pages/Settings';
 import { MetronomePage } from './pages/MetronomePage';
+import { TrainerPage } from './pages/Trainer';
 
 function currentRoute(): string {
   const h = location.hash.replace(/^#/, '');
@@ -19,6 +20,7 @@ function Page({ route }: { route: string }) {
   if (route === '/einrichtung') return <SetupPage />;
   if (route === '/einstellungen') return <SettingsPage />;
   if (route === '/metronom') return <MetronomePage />;
+  if (route === '/notenlesen') return <TrainerPage />;
   return <StartPage />;
 }
 

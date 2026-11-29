@@ -27,6 +27,10 @@ export interface StepProgress {
   complete: boolean;
   /** Quiz: falsch beantwortete Optionen. */
   wrongOptions: number[];
+  /** Lese-Schritt: zufällig gewählte Zielnoten. */
+  targets: number[];
+  /** Fehlversuche bei der aktuellen Zielnote (für Hilfe). */
+  missesHere: number;
 }
 
 export interface RunState {
@@ -40,7 +44,34 @@ export interface RunState {
   finished: boolean;
 }
 
-const emptyStep = (): StepProgress => ({ found: [], foundNotes: [], pos: 0, complete: false, wrongOptions: [] });
+const emptyStep = (): StepProgress => ({ found: [], foundNotes: [], pos: 0, complete: false, wrongOptions: [], targets: [], missesHere: 0 });
+
+/** Zufällige Zielnoten ohne direkte Wiederholung; weights erhöht die Chance schwacher Noten. */
+export function readTargets(pool: number[], count: number, rand: () => number = Math.random, weights?: (note: number) => number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const options = pool.length > 1 ? pool.filter((x) => x !== out[i - 1]) : pool;
+    const w = options.map((x) => Math.max(0.1, weights ? weights(x) : 1));
+    let r = rand() * w.reduce((a, b) => a + b, 0);
+    let pick = options[options.length - 1];
+    for (let k = 0; k < options.length; k++) {
+      r -= w[k];
+      if (r <= 0) {
+        pick = options[k];
+        break;
+      }
+    }
+    out.push(pick);
+  }
+  return out;
+}
+
+/** Lese-Schritt vorbereiten (Zielnoten festlegen), falls noch nicht geschehen. */
+export function withTargets(lesson: Lesson, s: RunState, rand: () => number = Math.random): RunState {
+  const step = currentStep(lesson, s);
+  if (step.kind !== 'read' || s.step.targets.length) return s;
+  return { ...s, step: { ...s.step, targets: readTargets(step.pool, step.count, rand) } };
+}
 
 export function startRun(): RunState {
   return { stepIndex: 0, step: emptyStep(), correct: 0, wrong: 0, mistakes: {}, feedback: null, finished: false };
@@ -65,6 +96,10 @@ export function accepts(accept: Accept, note: number): boolean {
 export function claimedNotes(step: Step): (note: number) => boolean {
   if (step.kind === 'play') {
     const set = new Set(step.notes.map((x) => x.note));
+    return (note) => set.has(note);
+  }
+  if (step.kind === 'read') {
+    const set = new Set(step.pool);
     return (note) => set.has(note);
   }
   if (step.kind === 'rhythm') {
@@ -99,7 +134,7 @@ export function handleNote(lesson: Lesson, s: RunState, note: number): RunState 
       return {
         ...s,
         correct: s.correct + 1,
-        step: { ...s.step, pos, complete },
+        step: { ...s.step, pos, complete, missesHere: 0 },
         feedback: complete ? fb('geschafft', 'Geschafft!', note) : fb('richtig', 'Richtig!', note),
       };
     }
@@ -107,7 +142,35 @@ export function handleNote(lesson: Lesson, s: RunState, note: number): RunState 
       ...s,
       wrong: s.wrong + 1,
       mistakes: addMistake(s.mistakes, expected.note),
+      step: { ...s.step, missesHere: s.step.missesHere + 1 },
       feedback: fb('falsch', `Das war ${noteName(note)} – gesucht ist ${noteName(expected.note)}.`, note),
+    };
+  }
+
+  if (step.kind === 'read') {
+    const expected = s.step.targets[s.step.pos];
+    if (expected === undefined) return s;
+    if (note === expected) {
+      const pos = s.step.pos + 1;
+      const complete = pos >= s.step.targets.length;
+      return {
+        ...s,
+        correct: s.correct + 1,
+        step: { ...s.step, pos, complete, missesHere: 0 },
+        feedback: complete ? fb('geschafft', 'Geschafft!', note) : fb('richtig', `Richtig – das war ${noteName(note)}!`, note),
+      };
+    }
+    const sameName = note % 12 === expected % 12;
+    return {
+      ...s,
+      wrong: s.wrong + 1,
+      mistakes: addMistake(s.mistakes, expected),
+      step: { ...s.step, missesHere: s.step.missesHere + 1 },
+      feedback: fb(
+        'falsch',
+        sameName ? `Richtiger Name, aber falsche Oktave – such das ${noteName(expected)}.` : `Das war ${noteName(note)}. Schau nochmal genau hin.`,
+        note,
+      ),
     };
   }
 

@@ -178,3 +178,15 @@ select.field option { color: var(--on-selected); background: var(--selected); }
 .metro-bpm { font: 600 72px/1 var(--font-sans); letter-spacing: -.04em; text-align: center; }
 .metro-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
 input[type="range"].slider { width: min(420px, 100%); accent-color: var(--accent-line); height: 44px; }
+
+/* ---------- Meilenstein 4: Notenschrift ---------- */
+.score { width: 100%; min-height: 60px; color: var(--ink); }
+.score svg { display: block; overflow: visible; }
+.score-card { padding: 14px 18px; }
+.read-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+.read-step > .stack-v { flex: 1 1 260px; }
+.read-note { flex: 0 1 300px; min-width: 220px; }
+.trainer-card { align-items: stretch; }
+.trainer-note { max-width: 420px; width: 100%; margin: 0 auto; }
+.trainer-feedback { min-height: 48px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.trainer-levels { flex-wrap: wrap; }

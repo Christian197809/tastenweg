@@ -60,6 +60,8 @@ export default defineConfig(({ command, mode }) => ({
       },
     }),
   ],
+  // VexFlow inkl. Notenschrift-Font ist ~1 MB groß und wird nur bei Bedarf geladen.
+  build: { chunkSizeWarningLimit: 1100 },
   server: { host: true, port: 5173 },
   test: { environment: 'node' },
 }));

@@ -27,6 +27,8 @@ export interface Settings {
   metronomeTarget: SoundTarget;
   /** Ansicht im Rhythmusmodus. */
   showFallingNotes: boolean;
+  /** Übungen als Tasten (Notennamen/fallende Noten) oder als Notenschrift zeigen. */
+  notationView: 'tasten' | 'noten';
 }
 
 export const DEFAULT_CONTROL_KEYS: ControlKeys = { repeat: 21, next: 23, pause: 24 }; // A0, H0, C1
@@ -43,6 +45,7 @@ export function defaultSettings(): Settings {
     showAllNames: true,
     metronomeTarget: 'lautsprecher',
     showFallingNotes: true,
+    notationView: 'tasten',
   };
 }
 
@@ -67,6 +70,7 @@ export function normalizeSettings(raw: unknown): Settings {
     showAllNames: typeof raw.showAllNames === 'boolean' ? raw.showAllNames : true,
     metronomeTarget: raw.metronomeTarget === 'klavier' ? 'klavier' : 'lautsprecher',
     showFallingNotes: typeof raw.showFallingNotes === 'boolean' ? raw.showFallingNotes : true,
+    notationView: raw.notationView === 'noten' ? 'noten' : 'tasten',
   };
 }
 

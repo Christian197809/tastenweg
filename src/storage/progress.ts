@@ -79,6 +79,14 @@ export function recordLessonResult(
   };
 }
 
+/** Notenlese-Trainer: Fehler zählen hoch, Treffer bauen sie langsam ab. */
+export function adjustNoteMistake(p: Progress, note: number, correct: boolean): Progress {
+  const key = String(note);
+  const cur = p.noteMistakes[key] ?? 0;
+  const next = correct ? Math.max(0, cur - 0.5) : cur + 1;
+  return { ...p, noteMistakes: { ...p.noteMistakes, [key]: next } };
+}
+
 export function addPracticeSeconds(p: Progress, seconds: number, now = new Date()): Progress {
   const key = todayKey(now);
   return { ...p, practice: { ...p.practice, [key]: (p.practice[key] ?? 0) + seconds } };

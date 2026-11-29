@@ -73,6 +73,17 @@ export type Step =
       demoBpm?: number;
       /** Notennamen der Folge anzeigen (Standard: ja). */
       showNames?: boolean;
+      /** Immer als Notenschrift zeigen (Blattspiel). */
+      notation?: boolean;
+    }
+  | {
+      kind: 'read';
+      instruction: string;
+      /** Noten, aus denen zufällig gewählt wird. */
+      pool: number[];
+      count: number;
+      clef?: 'treble' | 'bass';
+      view?: KeyboardView;
     }
   | {
       kind: 'rhythm';
@@ -84,6 +95,7 @@ export type Step =
       countInBars?: number;
       notes: RhythmNote[];
       view?: KeyboardView;
+      notation?: boolean;
     };
 
 export interface Lesson {

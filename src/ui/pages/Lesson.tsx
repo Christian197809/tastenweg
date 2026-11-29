@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { findLesson, nextLesson } from '../../content';
 import type { KeyboardView, Lesson, Step } from '../../content/types';
 import {
+  withTargets,
   applyRhythmResult,
   answerQuiz,
   claimedNotes,
@@ -19,6 +20,7 @@ import { accepts } from '../../engine/lessonRun';
 import { onNote, setClaimedNotes, useActiveNotes, useControlAction, type ControlAction } from '../../input/inputBus';
 import { RHYTHM_PASS } from '../../engine/rhythm';
 import { RhythmStep } from '../components/RhythmStep';
+import { Score } from '../components/Score';
 import { evenSequence, playSequence, stopAll } from '../../audio/output';
 import { noteName } from '../../midi/notes';
 import { useStore } from '../../storage/store';
@@ -97,6 +99,13 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
   }, [run.step.complete, run.stepIndex, paused]);
 
   useEffect(() => setShowTargets(false), [run.stepIndex]);
+  // Lese-Schritte: Zielnoten auswürfeln
+  useEffect(() => {
+    if (step.kind === 'read' && !run.step.targets.length && !run.finished) setRun((s) => withTargets(lesson, s));
+  }, [run.stepIndex, run.step.targets.length, run.finished]);
+  const forcedNotation = (step.kind === 'play' || step.kind === 'rhythm') && !!step.notation;
+  const notation = forcedNotation || ((step.kind === 'play' || step.kind === 'rhythm') && settings.notationView === 'noten');
+  const helpVisible = !notation || run.step.missesHere >= 2;
   useEffect(() => () => stopAll(), []);
 
   // Übungszeit mitzählen (nur ohne Pause und bei sichtbarer Seite)
@@ -203,6 +212,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
         <StepBody
           step={step}
           run={run}
+          notation={notation}
           demoIndex={demoIndex}
           onAnswer={(i) => setRun((s) => answerQuiz(lesson, s, i))}
         />
@@ -212,6 +222,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
       {step.kind === 'rhythm' && (
         <RhythmStep
           step={step}
+          notation={notation}
           complete={run.step.complete}
           actionRef={rhythmAction}
           onResult={(score, count) => setRun((s) => applyRhythmResult(lesson, s, score, count, RHYTHM_PASS))}
@@ -225,16 +236,26 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
           active={active}
           low={stepView(step)!.low}
           high={stepView(step)!.high}
-          marked={markedKeys(step, run, demoIndex, showTargets)}
+          marked={helpVisible || demoing ? markedKeys(step, run, demoIndex, showTargets) : undefined}
           done={doneKeys(step, run)}
           wrong={wrongNote}
-          fingers={settings.showFingers ? fingerMap(step, run, demoIndex) : undefined}
-          labels={settings.showAllNames ? 'white' : 'c'}
+          fingers={settings.showFingers && (helpVisible || demoing) ? fingerMap(step, run, demoIndex) : undefined}
+          labels={settings.showAllNames && step.kind !== 'read' && !notation ? 'white' : 'c'}
         />
       )}
 
       <div class="lesson-controls">
         <div class="button-row">
+          {(step.kind === 'play' || step.kind === 'rhythm') && !forcedNotation && (
+            <div class="segmented glass" role="group" aria-label="Ansicht">
+              <button aria-pressed={!notation} onClick={() => settingsStore.set((x) => ({ ...x, notationView: 'tasten' }))}>
+                Tasten
+              </button>
+              <button aria-pressed={notation} onClick={() => settingsStore.set((x) => ({ ...x, notationView: 'noten' }))}>
+                Noten
+              </button>
+            </div>
+          )}
           {step.kind === 'play' && (
             <button class="btn glass" onClick={demo} disabled={demoing}>
               <IconEar /> {demoing ? 'Hör zu …' : 'Vorspielen'}
@@ -245,7 +266,7 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
               {showTargets ? 'Tipp ausblenden' : 'Tipp zeigen'}
             </button>
           )}
-          {(step.kind === 'play' || step.kind === 'find') && (
+          {(step.kind === 'play' || step.kind === 'find' || step.kind === 'read') && (
             <button class="btn glass" onClick={repeat}>
               <IconRepeat /> Wiederholen
             </button>
@@ -285,7 +306,19 @@ function LessonRunner({ lesson, chapterTitle, chapterNo, index }: { lesson: Less
 
 // -----------------------------------------------------------------------------
 
-function StepBody({ step, run, demoIndex, onAnswer }: { step: Step; run: RunState; demoIndex: number | null; onAnswer: (i: number) => void }) {
+function StepBody({
+  step,
+  run,
+  notation,
+  demoIndex,
+  onAnswer,
+}: {
+  step: Step;
+  run: RunState;
+  notation: boolean;
+  demoIndex: number | null;
+  onAnswer: (i: number) => void;
+}) {
   if (step.kind === 'info') {
     return (
       <div class="step-info">
@@ -328,6 +361,25 @@ function StepBody({ step, run, demoIndex, onAnswer }: { step: Step; run: RunStat
       </div>
     );
   }
+  if (step.kind === 'read') {
+    const target = run.step.targets[Math.min(run.step.pos, run.step.targets.length - 1)];
+    return (
+      <div class="read-step">
+        <div class="stack-v">
+          <h2 class="step-title">{step.instruction}</h2>
+          <div class="find-count num">
+            {Math.min(run.step.pos + (run.step.complete ? 0 : 1), step.count)} von {step.count}
+          </div>
+          {run.step.missesHere >= 2 && target !== undefined && <div class="t-caption">Tipp: Die gesuchte Taste ist jetzt blau markiert.</div>}
+        </div>
+        {target !== undefined && (
+          <div class="read-note">
+            <Score notes={[{ note: target, state: run.step.complete ? 'done' : 'normal' }]} clef={step.clef} scale={2.2} />
+          </div>
+        )}
+      </div>
+    );
+  }
   if (step.kind === 'find') {
     return (
       <div class="stack-v">
@@ -341,10 +393,19 @@ function StepBody({ step, run, demoIndex, onAnswer }: { step: Step; run: RunStat
     );
   }
   // play
-  const showNames = step.showNames !== false;
+  const showNames = step.showNames !== false && !notation;
+  const current = demoIndex !== null ? demoIndex : run.step.pos;
   return (
     <div class="stack-v">
       <h2 class="step-title">{step.instruction}</h2>
+      {notation && (
+        <Score
+          notes={step.notes.map((x, i) => ({
+            note: x.note,
+            state: demoIndex === null && i < run.step.pos ? 'done' : i === current ? 'current' : 'normal',
+          }))}
+        />
+      )}
       {showNames && (
         <ol class="note-chips">
           {step.notes.map((x, i) => {
@@ -376,6 +437,9 @@ function FeedbackLine({ run }: { run: RunState }) {
 function stepView(step: Step): KeyboardView | null {
   if (step.kind === 'quiz' || step.kind === 'rhythm') return null;
   if (step.kind === 'info') return step.view ?? null;
+  if (step.kind === 'read' && !step.view) {
+    return { low: Math.floor(Math.min(...step.pool) / 12) * 12, high: Math.ceil((Math.max(...step.pool) + 1) / 12) * 12 };
+  }
   return step.view ?? DEFAULT_VIEW;
 }
 
@@ -386,6 +450,10 @@ function markedKeys(step: Step, run: RunState, demoIndex: number | null, showTar
     const idx = demoIndex !== null ? demoIndex : run.step.pos;
     const x = step.notes[idx];
     if (x) out.add(x.note);
+  }
+  if (step.kind === 'read' && run.step.missesHere >= 2) {
+    const t = run.step.targets[run.step.pos];
+    if (t !== undefined) out.add(t);
   }
   if (step.kind === 'find' && showTargets) {
     const v = step.view ?? DEFAULT_VIEW;

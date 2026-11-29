@@ -8,6 +8,7 @@ import { useStore } from '../../storage/store';
 import { settingsStore } from '../../storage/settings';
 import { Keyboard } from './Keyboard';
 import { FallingNotes, type FallingNote, type FallingState } from './FallingNotes';
+import { Score, type ScoreNoteState } from './Score';
 import { IconEar, IconPlay, IconRepeat } from './icons';
 import { fmtPercent } from '../nav';
 
@@ -23,9 +24,11 @@ interface Props {
   /** Hier hängt die Komponente ihre Reaktion auf Steuertasten ein (true = erledigt). */
   actionRef: { current: ((a: ControlAction) => boolean) | null };
   complete: boolean;
+  /** Notenschrift statt fallender Noten. */
+  notation: boolean;
 }
 
-export function RhythmStep({ step, onResult, actionRef, complete }: Props) {
+export function RhythmStep({ step, onResult, actionRef, complete, notation }: Props) {
   const settings = useStore(settingsStore);
   const active = useActiveNotes();
   const [tempo, setTempo] = useState(1);
@@ -199,7 +202,21 @@ export function RhythmStep({ step, onResult, actionRef, complete }: Props) {
   return (
     <div class="stack-v rhythm-step">
       <div class="rhythm-stage">
-        {settings.showFallingNotes && (
+        {notation && step.notes.every((x) => x.note !== null) && (
+          <div class="glass card score-card">
+            <Score
+              beatsPerBar={bpb}
+              notes={step.notes.map((x, i) => {
+                const st = fallingNotes[i].state;
+                const t = x.beat * beatMs;
+                const isCurrent = running && st === 'offen' && t - nowMs < beatMs * 0.9 && t - nowMs > -beatMs * 0.5;
+                const state: ScoreNoteState = st === 'genau' || st === 'knapp' ? 'done' : st === 'falsch' ? 'wrong' : isCurrent ? 'current' : 'normal';
+                return { note: x.note as number, duration: x.duration, beat: x.beat, state };
+              })}
+            />
+          </div>
+        )}
+        {(!notation || step.notes.some((x) => x.note === null)) && settings.showFallingNotes && (
           <FallingNotes
             notes={fallingNotes}
             low={lowHigh.low}
