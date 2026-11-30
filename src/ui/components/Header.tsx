@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { useStore } from '../../storage/store';
 import { profilesStore } from '../../storage/profiles';
 import { Avatar } from '../pages/Profiles';
-import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconNote, IconBook, IconMic, IconToday } from './icons';
+import { IconMap, IconMoon, IconPiano, IconSettings, IconSun, IconBook, IconToday, IconTarget } from './icons';
 
 const THEME_KEY = 'el-theme';
 
@@ -48,15 +48,15 @@ export function Header({ route }: { route: string }) {
         <a href="#/lieder" aria-current={route.startsWith('/lieder') || route.startsWith('/lied/') ? 'page' : undefined}>
           <IconBook /> <span class="nav-label">Lieder</span>
         </a>
-        <a href="#/notenlesen" aria-current={route.startsWith('/notenlesen') ? 'page' : undefined}>
-          <IconNote /> <span class="nav-label">Noten lesen</span>
-        </a>
-        <a href="#/aufnahmen" aria-current={route.startsWith('/aufnahme') ? 'page' : undefined}>
-          <IconMic /> <span class="nav-label">Aufnahmen</span>
+        <a
+          href="#/training"
+          aria-current={['/training', '/notenlesen', '/gehoer', '/improvisieren', '/aufnahme', '/metronom'].some((r) => route.startsWith(r)) ? 'page' : undefined}
+        >
+          <IconTarget /> <span class="nav-label">Training</span>
         </a>
         <a
           href="#/einstellungen"
-          aria-current={['/einstellungen', '/einrichtung', '/midi-test', '/metronom', '/benutzer'].some((r) => route.startsWith(r)) ? 'page' : undefined}
+          aria-current={['/einstellungen', '/einrichtung', '/midi-test', '/benutzer'].some((r) => route.startsWith(r)) ? 'page' : undefined}
         >
           <IconSettings /> <span class="nav-label">Einstellungen</span>
         </a>

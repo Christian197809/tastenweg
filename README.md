@@ -7,14 +7,17 @@ Läuft auf dem iPad im **MIDIWeb Browser** und am PC in Chrome/Edge.
 
 ## Was die App kann
 
-- **Heute:** Tagesübung (~15 Min.) aus Aufwärmen, Wiederholung fälliger Lektionen (Spaced Repetition),
-  schwachen Noten, neuer Lektion und Lied; Tage in Folge, Minuten heute
-- **Lernpfad:** 8 Kapitel – Grundlagen, Erste Töne, Rhythmus, Noten lesen, Beide Hände,
-  Dynamik & Pedal, Erste Stücke, Weiter geht’s (Tonleiter, Akkorde, Begleitmuster)
-- **Übungsmodi:** Wartemodus, Rhythmusmodus mit Metronom (Ton, Timing, Dynamik, Pedal),
-  fallende Noten oder Notenschrift, Tempo 50–100 %, Vorspielen, Begleitmodus
-- **Liederbuch:** 4 gemeinfreie Lieder, Hand/Abschnitt/Schleife wählbar
-- **Notenlese-Trainer**, **Aufnahmen** mit Vergleich zur Vorlage, **Metronom**, **Statistik**
+- **Heute:** Tagesübung (~15 Min.): Aufwärmen mit Fingerübung, fällige Wiederholungen (Spaced Repetition für
+  Lektionen und Lieder), schwache Noten, neue Lektion, Lied; Tage in Folge, Statistik
+- **Lernpfad:** 15 Kapitel – Grundlagen, Erste Töne, Rhythmus, Noten lesen, Beide Hände, Dynamik & Pedal,
+  Erste Stücke, Weiter geht’s, Technik, Vorzeichen, Neue Tonarten, Rhythmus 2, Noten lesen 2,
+  Akkorde 2 & Moll, Begleiten nach Akkordsymbolen
+- **Übungsmodi:** Wartemodus, Rhythmusmodus (Ton, Timing, Dynamik, Pedal, Legato/Staccato, Gleichmäßigkeit,
+  Crescendo), fallende Noten oder Notenschrift, Tempo 50–100 % und Tempo-Treppe, Vorspielen, Begleitmodus
+- **Liederbuch:** 15 gemeinfreie Lieder in Stufen, geführtes Lernen in 4 Schritten, Problemstellen je Takt,
+  wählbare Begleitmuster aus Akkordsymbolen, eigene MIDI-Dateien
+- **Training:** Notenlese-Trainer, Gehörbildung, Improvisieren, Aufnahmen, Metronom
+- **Benutzer:** bis zu 3 Personen mit eigenem Fortschritt
 
 ## Auf dem iPad öffnen
 

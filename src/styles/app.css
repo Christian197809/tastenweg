@@ -296,3 +296,11 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .chord-chart-bar.is-current { border-color: var(--accent-line); background: var(--positive-soft); }
 .chord-chart-bar.is-past { opacity: .5; }
 .chord-chart-name { font: 700 clamp(26px, 4vw, 40px)/1 var(--font-sans); }
+
+/* ---------- M13: Training, Gehör, Improvisieren ---------- */
+.training-card { gap: 10px; }
+.training-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--fill-soft); }
+.training-go { align-self: flex-start; }
+.ear-task { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--fill-soft); }
+.ear-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--fill-soft); flex: none; }
+.ear-dot.is-on { background: var(--accent-line); animation: rec-pulse .8s ease-in-out infinite; }

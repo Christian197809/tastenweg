@@ -146,8 +146,11 @@ export function TodayPage() {
             <a class="btn glass" href="#/notenlesen">
               Notenlese-Trainer
             </a>
-            <a class="btn glass" href="#/metronom">
-              Metronom
+            <a class="btn glass" href="#/gehoer">
+              Gehörbildung
+            </a>
+            <a class="btn glass" href="#/improvisieren">
+              Improvisieren
             </a>
           </div>
         </section>

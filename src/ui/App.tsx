@@ -12,6 +12,9 @@ import { RecordingDetailPage, RecordingsPage } from './pages/Recordings';
 import { TodayPage } from './pages/Today';
 import { StatsPage } from './pages/Stats';
 import { ProfilePicker, ProfilesPage } from './pages/Profiles';
+import { TrainingPage } from './pages/Training';
+import { EarPage } from './pages/Ear';
+import { ImprovisePage } from './pages/Improvise';
 import { useStore } from '../storage/store';
 import { profilesStore } from '../storage/profiles';
 
@@ -50,6 +53,12 @@ function Page({ route: full }: { route: string }) {
       return <StatsPage />;
     case '/benutzer':
       return <ProfilesPage />;
+    case '/training':
+      return <TrainingPage />;
+    case '/gehoer':
+      return <EarPage />;
+    case '/improvisieren':
+      return <ImprovisePage />;
     default:
       return <TodayPage />;
   }
