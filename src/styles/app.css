@@ -285,3 +285,14 @@ details summary { cursor: pointer; min-height: 32px; display: flex; align-items:
 .stage.is-current { border-color: var(--accent-line); }
 .stage.is-done { background: var(--positive-soft); }
 .wake-hint { display: flex; gap: 10px; align-items: center; }
+
+/* ---------- M12: Liederbuch ---------- */
+.chord-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.chord-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; padding: 6px 8px; border-radius: 10px; background: var(--fill-soft); }
+.chord-name { font: 700 18px/1 var(--font-sans); }
+.song-card .card-head .chip { flex: none; }
+.chord-chart { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px; }
+.chord-chart-bar { flex: 1 0 90px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; border-radius: 14px; background: var(--fill-soft); border: 2px solid transparent; }
+.chord-chart-bar.is-current { border-color: var(--accent-line); background: var(--positive-soft); }
+.chord-chart-bar.is-past { opacity: .5; }
+.chord-chart-name { font: 700 clamp(26px, 4vw, 40px)/1 var(--font-sans); }

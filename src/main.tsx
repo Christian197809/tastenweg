@@ -5,6 +5,7 @@ import './styles/app.css';
 import { App } from './ui/App';
 import { settingsStore } from './storage/settings';
 import { initProfiles } from './storage/profiles';
+import { importedSongsStore } from './storage/importedSongs';
 import { initMidi } from './midi';
 import { startInputBus } from './input/inputBus';
 
@@ -18,6 +19,7 @@ async function start() {
   await settingsStore.load();
   // Benutzerprofile: lädt Fortschritt, Aufnahmen und persönliche Einstellungen des aktiven Profils
   await initProfiles();
+  await importedSongsStore.load();
   void initMidi();
   startInputBus();
   render(<App />, document.getElementById('app')!);

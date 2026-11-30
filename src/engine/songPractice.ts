@@ -7,12 +7,13 @@ import type { Grade } from './rhythm';
  */
 
 /** Durchschnittliche Bewertung je Takt (absolute Taktnummer ab 0). */
-export function barScores(notes: RhythmNote[], grades: Grade[], offsetBeats: number, beatsPerBar: number): Record<number, number> {
+export function barScores(notes: RhythmNote[], grades: Grade[], offsetBeats: number, beatsPerBar: number, pickup = 0): Record<number, number> {
   const sum: Record<number, { s: number; n: number }> = {};
   notes.forEach((x, i) => {
     const g = grades[i];
     if (!g || g.kind === 'offen') return;
-    const bar = Math.floor((x.beat + offsetBeats) / beatsPerBar + 1e-9);
+    const bar = Math.floor((x.beat + offsetBeats - pickup) / beatsPerBar + 1e-9);
+    if (bar < 0) return; // Auftakt zählt zu keinem Takt
     sum[bar] ??= { s: 0, n: 0 };
     sum[bar].s += g.score;
     sum[bar].n++;

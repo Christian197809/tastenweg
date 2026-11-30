@@ -1,6 +1,10 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { findSong, songs } from '../../content/songs';
-import { songLength, songParts, view, type HandChoice, type Step } from '../../content/types';
+import { withPattern } from '../../content/leadSheet';
+import { PATTERNS, type Pattern } from '../../engine/accompaniment';
+import { midiToSong, MidiFileError, parseMidi } from '../../engine/midiFile';
+import { addImportedSong, deleteImportedSong, importedSongsStore } from '../../storage/importedSongs';
+import { songLength, songParts, view, type HandChoice, type Song, type Step } from '../../content/types';
 import { barScores, mergeBars, nextSongReview, stageReached, STAGES, weakestBar } from '../../engine/songPractice';
 import type { RhythmEvaluation } from '../../engine/rhythm';
 import { useControlAction, type ControlAction } from '../../input/inputBus';
@@ -19,39 +23,121 @@ const HANDS: { id: HandChoice; label: string }[] = [
   { id: 'beide', label: 'Beide' },
 ];
 
+const CATEGORIES: NonNullable<Song['category']>[] = ['Kinderlieder', 'Weihnachten', 'Feiern', 'Klassik'];
+
 export function SongListPage() {
   const progress = useStore(progressStore);
+  const imported = useStore(importedSongsStore);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const onFile = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const title = file.name.replace(/\.(mid|midi)$/i, '').replace(/[_-]+/g, ' ').trim() || 'Eigenes Stück';
+      const song = midiToSong(parseMidi(data), title, `midi-${Date.now().toString(36)}`);
+      addImportedSong(song);
+      setMsg({ ok: true, text: `„${song.title}“ importiert: ${song.right.length + song.left.length} Noten, ${Math.round(songLength(song) / song.beatsPerBar)} Takte.` });
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof MidiFileError ? err.message : 'Die Datei konnte nicht gelesen werden.' });
+    }
+  };
+
+  const card = (s: Song) => {
+    const best = (h: HandChoice) => progress.songs[`${s.id}:${h}:alle`];
+    const stage = progress.songStage[s.id] ?? 0;
+    return (
+      <a class="glass card stack-v song-card" href={`#/lied/${s.id}`} key={s.id}>
+        <div class="card-head">
+          <span class="t-micro">{s.origin}</span>
+          {s.level && <span class="chip chip-sm">Stufe {s.level}</span>}
+        </div>
+        <h2 class="t-headline">{s.title}</h2>
+        <div class="statusbar">
+          <div>
+            {stage >= STAGES.length && <span class="chip chip-sm chip-pos">gelernt</span>}
+            {stage > 0 && stage < STAGES.length && <span class="chip chip-sm">Schritt {stage + 1} von 4</span>}
+            {HANDS.map((h) =>
+              best(h.id) !== undefined ? (
+                <span key={h.id} class={`chip chip-sm ${best(h.id)! >= 0.8 ? 'chip-pos' : ''}`}>
+                  {h.label}: {fmtPercent(best(h.id)!)}
+                </span>
+              ) : null,
+            )}
+            {stage === 0 && HANDS.every((h) => best(h.id) === undefined) && <span class="chip chip-sm">noch nicht gespielt</span>}
+          </div>
+          <span class="btn btn-sm glass">
+            Üben <IconArrowRight />
+          </span>
+        </div>
+      </a>
+    );
+  };
+
   return (
     <>
       <div class="page-title">
         <h1>Liederbuch</h1>
-        <div class="t-micro">Lieder frei üben – eine Hand, beide Hände oder mit Begleitung durch die App.</div>
+        <div class="t-micro">
+          {songs.length + imported.length} Stücke – eine Hand, beide Hände oder mit Begleitung durch die App. Stufe 1 ist am leichtesten.
+        </div>
       </div>
-      <div class="grid-cards">
-        {songs.map((s) => {
-          const best = (h: HandChoice) => progress.songs[`${s.id}:${h}:alle`];
-          return (
-            <a class="glass card stack-v song-card" href={`#/lied/${s.id}`} key={s.id}>
-              <span class="t-micro">{s.origin}</span>
-              <h2 class="t-headline">{s.title}</h2>
-              <div class="statusbar">
-                <div>
-                  {HANDS.map((h) =>
-                    best(h.id) !== undefined ? (
-                      <span key={h.id} class={`chip chip-sm ${best(h.id)! >= 0.8 ? 'chip-pos' : ''}`}>
-                        {h.label}: {fmtPercent(best(h.id)!)}
-                      </span>
-                    ) : null,
-                  )}
-                  {HANDS.every((h) => best(h.id) === undefined) && <span class="chip chip-sm">noch nicht gespielt</span>}
+      {CATEGORIES.map((cat) => {
+        const list = songs.filter((s) => s.category === cat).sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
+        if (!list.length) return null;
+        return (
+          <div class="stack-v" key={cat}>
+            <h2 class="section-title">{cat}</h2>
+            <div class="grid-cards">{list.map(card)}</div>
+          </div>
+        );
+      })}
+      <div class="stack-v">
+        <h2 class="section-title">Eigene Stücke</h2>
+        <section class="glass card stack-v">
+          <div class="t-body">
+            Importiere eine MIDI-Datei (.mid). Die App trennt die Hände (bei zwei Spuren nach Spur, sonst ab dem mittleren C),
+            rundet auf Sechzehntel und übernimmt höchstens 64 Takte.
+          </div>
+          <div class="button-row">
+            <button class="btn btn-primary" onClick={() => fileRef.current?.click()}>
+              MIDI-Datei importieren
+            </button>
+            <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden onChange={onFile} />
+          </div>
+          {msg && <div class={`t-micro ${msg.ok ? 'pos' : 'neg'}`}>{msg.text}</div>}
+          {imported.length > 0 && (
+            <div>
+              {imported.map((s) => (
+                <div class="row" key={s.id}>
+                  <div class="row-main">
+                    <a class="t-label" href={`#/lied/${s.id}`}>
+                      {s.title}
+                    </a>
+                    <div class="t-micro num">
+                      {Math.round(songLength(s) / s.beatsPerBar)} Takte · {s.bpm} BPM · {s.beatsPerBar}/4
+                    </div>
+                  </div>
+                  <a class="btn btn-sm glass" href={`#/lied/${s.id}`}>
+                    Üben
+                  </a>
+                  <button
+                    class="btn btn-sm btn-danger"
+                    onClick={() => {
+                      if (confirm(`„${s.title}“ aus dem Liederbuch entfernen?`)) deleteImportedSong(s.id);
+                    }}
+                  >
+                    Entfernen
+                  </button>
                 </div>
-                <span class="btn btn-sm glass">
-                  Üben <IconArrowRight />
-                </span>
-              </div>
-            </a>
-          );
-        })}
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </>
   );
@@ -60,7 +146,10 @@ export function SongListPage() {
 type Range = { from: number; to: number; label: string } | null;
 
 export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: boolean }) {
-  const song = findSong(id);
+  const imported = useStore(importedSongsStore);
+  const baseSong = findSong(id) ?? imported.find((x) => x.id === id);
+  const [pattern, setPattern] = useState<Pattern | 'original'>('original');
+  const song = useMemo(() => (baseSong ? withPattern(baseSong, pattern) : undefined), [baseSong, pattern]);
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
   const stage = song ? (progress.songStage[song.id] ?? 0) : 0;
@@ -79,7 +168,8 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
 
   const total = song ? songLength(song) : 0;
   const bpb = song?.beatsPerBar ?? 4;
-  const barCount = Math.ceil(total / bpb);
+  const pickup = song?.pickup ?? 0;
+  const barCount = Math.ceil((total - pickup) / bpb);
 
   const parts = useMemo(() => {
     if (!song) return null;
@@ -89,7 +179,16 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
   const step = useMemo<Extract<Step, { kind: 'rhythm' }> | null>(
     () =>
       song && parts
-        ? { kind: 'rhythm', instruction: song.title, bpm: song.bpm, beatsPerBar: song.beatsPerBar, notes: parts.notes, view: view('C3', 'C5') }
+        ? {
+            kind: 'rhythm',
+            instruction: song.title,
+            bpm: song.bpm,
+            beatsPerBar: song.beatsPerBar,
+            notes: parts.notes,
+            view: view('C3', 'C5'),
+            key: song.key,
+            pickup: !range || range.from === 0 ? pickup : 0,
+          }
         : null,
     [song, parts],
   );
@@ -124,7 +223,7 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
   };
 
   const practiceBar = (bar: number) => {
-    const from = Math.max(0, bar * bpb);
+    const from = Math.max(0, pickup + bar * bpb);
     const to = Math.min(total, from + 2 * bpb);
     setRange({ from, to, label: `Takt ${bar + 1}–${Math.min(barCount, bar + 2)}` });
     setLoop(true);
@@ -137,7 +236,7 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
     progressStore.set((p) => {
       let q = recordSongResult(p, key, score);
       // Problemstellen je Takt
-      const upd = barScores(parts.notes, ev.grades, range?.from ?? 0, bpb);
+      const upd = barScores(parts.notes, ev.grades, range?.from ?? 0, bpb, pickup);
       q = { ...q, songBars: { ...q.songBars, [barsKey]: mergeBars(q.songBars[barsKey], upd, barCount) } };
       // Geführte Stufen
       const cur = q.songStage[song.id] ?? 0;
@@ -221,6 +320,26 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
           </button>
         </div>
       </div>
+      {baseSong?.chords && (
+        <div class="control-row">
+          <span class="t-caption">Linke Hand</span>
+          <div class="segmented glass sections" role="group" aria-label="Begleitmuster">
+            <button aria-pressed={pattern === 'original'} onClick={() => setPattern('original')}>
+              Original
+            </button>
+            {PATTERNS.filter((p) => p.id !== 'walzer' || bpb === 3).map((p) => (
+              <button key={p.id} aria-pressed={pattern === p.id} onClick={() => setPattern(p.id)}>
+                {p.label}
+              </button>
+            ))}
+            {bpb === 4 && (
+              <button aria-pressed={pattern === 'pop'} onClick={() => setPattern('pop')}>
+                Bass–Akkord
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {range && <div class="t-micro">{range.label}</div>}
       {ramp && <div class="t-micro">Tempo-Treppe: Nach jedem Durchgang mit mindestens 90 % wird es 10 % schneller, unter 70 % wieder langsamer.</div>}
     </div>
@@ -261,6 +380,23 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
         <div class="t-micro">Tippe auf eine Stufe, um Hand, Begleitung und Tempo passend einzustellen. Gezählt wird das ganze Lied.</div>
       </section>
 
+      {song.chords && (
+        <section class="glass card stack-v">
+          <div class="card-head">
+            <h2 class="t-headline">Akkorde</h2>
+            <span class="t-micro">Takt für Takt – zum Begleiten nach Symbolen</span>
+          </div>
+          <div class="chord-strip">
+            {song.chords.map((c, i) => (
+              <span class="chord-cell" key={i}>
+                <span class="t-micro num">{i + 1}</span>
+                <span class="chord-name">{c.replace(' ', ' · ')}</span>
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
       {bars.some((b) => b !== null) && (
         <section class="glass card stack-v">
           <div class="card-head">
@@ -275,7 +411,7 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
             {Array.from({ length: barCount }, (_, i) => {
               const v = bars[i] ?? null;
               const cls = v === null ? '' : v >= 0.9 ? ' is-good' : v >= 0.7 ? ' is-mid' : ' is-bad';
-              const sel = range && sectionIndex < 0 && range.from === i * bpb;
+              const sel = range && sectionIndex < 0 && range.from === pickup + i * bpb;
               return (
                 <button
                   key={i}

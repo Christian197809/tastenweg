@@ -141,6 +141,10 @@ export type Step =
       preferFlats?: boolean;
       /** Auftakt: so viele Schläge vor dem ersten vollen Takt (Schlag 0 = Beginn des Auftakts). */
       pickup?: number;
+      /** Akkordsymbole je Takt anzeigen (Begleiten nach Symbolen). */
+      chordChart?: string[];
+      /** Keine fallenden Noten/Notenschrift – nur die Akkordsymbole lesen. */
+      hideNotes?: boolean;
     };
 
 export interface Lesson {

@@ -391,7 +391,20 @@ export function RhythmStep({
         </div>
       )}
       <div class="rhythm-stage">
-        {notation && allNotes.every((x) => x.note !== null) && (
+        {step.chordChart && (
+          <div class="glass card chord-chart" aria-live="polite">
+            {step.chordChart.map((c, i) => {
+              const bar = running ? Math.floor((nowMs / beatMs - pickup) / bpb) : -1;
+              return (
+                <div key={i} class={`chord-chart-bar${bar === i ? ' is-current' : ''}${bar > i ? ' is-past' : ''}`}>
+                  <span class="t-micro num">{i + 1}</span>
+                  <span class="chord-chart-name">{c}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {!step.hideNotes && notation && allNotes.every((x) => x.note !== null) && (
           <div class="glass card score-card">
             <Score
               beatsPerBar={bpb}
@@ -422,7 +435,7 @@ export function RhythmStep({
             />
           </div>
         )}
-        {(!notation || allNotes.some((x) => x.note === null)) && settings.showFallingNotes && (
+        {!step.hideNotes && (!notation || allNotes.some((x) => x.note === null)) && settings.showFallingNotes && (
           <FallingNotes
             notes={fallingAll}
             pedalMarks={step.notes.filter((x) => x.pedal).map((x) => x.beat * beatMs)}
