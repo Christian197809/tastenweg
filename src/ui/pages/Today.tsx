@@ -18,6 +18,8 @@ export function itemHref(it: DailyItem): string {
 
 const KIND_LABEL: Record<DailyItem['kind'], string> = {
   aufwaermen: 'Aufwärmen',
+  gezielt: 'Knackpunkte',
+  blattspiel: 'Blattspiel',
   wiederholung: 'Wiederholen',
   noten: 'Noten lesen',
   neu: 'Neu',

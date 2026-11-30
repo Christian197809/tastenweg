@@ -3,6 +3,8 @@ import { songs } from '../content/songs';
 import { n, rhythm, seq, view, type Lesson, type Step } from '../content/types';
 import type { DailyItem, DailyPlan, Progress } from '../storage/progress';
 import { todayKey } from '../storage/progress';
+import { drillLesson } from './drills';
+import { dateSeed, generateSightReading, seededRandom } from './sightReading';
 
 /**
  * Tagesübung (~15 Minuten): Aufwärmen → Wiederholung fälliger Lektionen
@@ -151,11 +153,30 @@ export function generateDailyPlan(p: Progress, now = new Date()): DailyPlan {
   const w = warmup(p, date);
   items.push({ id: 'aufwaermen', kind: 'aufwaermen', title: 'Aufwärmen', detail: 'Fünf Finger locker machen', minutes: 2, lesson: w, done: false });
 
+  const drill = drillLesson(p.transitions ?? {}, `heute-${date}-gezielt`);
+  if (drill) items.push({ id: 'gezielt', kind: 'gezielt', title: 'Gezielt üben', detail: 'Deine schwierigsten Übergänge', minutes: 3, lesson: drill, done: false });
+
   const next = currentLesson(stars);
   const isNew = (stars[next.id] ?? 0) < 1;
 
   const read = reading(p, date);
   if (read) items.push({ id: 'noten', kind: 'noten', title: 'Noten lesen', detail: 'Deine schwierigsten Noten', minutes: 3, lesson: read, done: false });
+
+  if (done(p, 'k4-l4')) {
+    const level = done(p, 'k13-l5') ? 3 : done(p, 'k12-l2') ? 2 : 1;
+    const piece = generateSightReading(level, seededRandom(dateSeed(date)), 1);
+    const lesson: Lesson = {
+      id: `heute-${date}-blattspiel`,
+      title: 'Blattspiel',
+      summary: 'Ein neues Stück vom Blatt',
+      minutes: 2,
+      steps: [
+        { kind: 'info', title: 'Vom Blatt', text: 'Ein Stück, das du noch nie gesehen hast. Lies es zuerst still: Tonart, Takt, höchster und tiefster Ton. Dann spiel es einmal durch – ohne anzuhalten.' },
+        { kind: 'rhythm', instruction: 'Heutiges Blattspiel', bpm: piece.bpm, notes: piece.notes, key: piece.key, notation: true, view: piece.notes.some((x) => x.hand === 'links') ? { low: 41, high: 77 } : { low: 60, high: 77 } },
+      ],
+    };
+    items.push({ id: 'blattspiel', kind: 'blattspiel', title: 'Blattspiel', detail: `Neues Stück, Stufe ${level}`, minutes: 2, lesson, done: false });
+  }
 
   const song = songItem(p, date);
   const fixed = items.reduce((s, it) => s + it.minutes, 0) + (isNew ? next.minutes : 0) + (song?.minutes ?? 0);
@@ -180,7 +201,7 @@ export function generateDailyPlan(p: Progress, now = new Date()): DailyPlan {
   if (song) items.push(song);
 
   // Reihenfolge: Aufwärmen, Wiederholung, Noten, Neu, Lied
-  const order: DailyItem['kind'][] = ['aufwaermen', 'wiederholung', 'noten', 'neu', 'lied'];
+  const order: DailyItem['kind'][] = ['aufwaermen', 'gezielt', 'wiederholung', 'noten', 'blattspiel', 'neu', 'lied'];
   items.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   return { date, items };
 }

@@ -15,6 +15,7 @@ import { ProfilePicker, ProfilesPage } from './pages/Profiles';
 import { TrainingPage } from './pages/Training';
 import { EarPage } from './pages/Ear';
 import { ImprovisePage } from './pages/Improvise';
+import { SightReadingPage } from './pages/SightReading';
 import { useStore } from '../storage/store';
 import { profilesStore } from '../storage/profiles';
 
@@ -59,6 +60,8 @@ function Page({ route: full }: { route: string }) {
       return <EarPage />;
     case '/improvisieren':
       return <ImprovisePage />;
+    case '/blattspiel':
+      return <SightReadingPage />;
     default:
       return <TodayPage />;
   }

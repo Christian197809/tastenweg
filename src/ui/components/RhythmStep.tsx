@@ -24,8 +24,11 @@ import { Keyboard } from './Keyboard';
 import { FallingNotes, type FallingNote, type FallingState } from './FallingNotes';
 import { Score, type ScoreNoteState } from './Score';
 import { PianoRoll } from './PianoRoll';
+import { hiddenNotes } from '../../engine/songPractice';
 import { compareToTemplate, pairNotes, recordingDuration, type RecEvent, type RollNote } from '../../engine/recording';
 import { addRecording, defaultTitle, newId } from '../../storage/recordings';
+import { progressStore } from '../../storage/progress';
+import { addTransitions, decayTransitions, transitionsFromGrades } from '../../engine/drills';
 import { playEvents, stopPlayback } from '../../audio/playback';
 import { IconEar, IconPlay, IconRepeat } from './icons';
 import { fmtPercent } from '../nav';
@@ -57,6 +60,8 @@ interface Props {
   recordingTitle?: string;
   /** Herkunft für gespeicherte Aufnahmen, z. B. „lied:ode:rechts“. */
   recordingSource?: string;
+  /** Auswendig-Stufe 0–3: Noten werden schrittweise ausgeblendet. */
+  memorize?: number;
 }
 
 export function RhythmStep({
@@ -72,7 +77,9 @@ export function RhythmStep({
   tempoRamp = false,
   recordingTitle,
   recordingSource,
+  memorize = 0,
 }: Props) {
+  const hidden = hiddenNotes(step.notes, memorize, step.beatsPerBar ?? 4, step.pickup ?? 0);
   const recEvents = useRef<RecEvent[]>([]);
   const [showCompare, setShowCompare] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -212,6 +219,12 @@ export function RhythmStep({
         setEvaluation(ev);
         setPhase('auswertung');
         onResult(ev.score, step.notes.length, ev, tempoRef.current);
+        // Schwierige Übergänge merken (für „Gezielt üben“)
+        {
+          const tr = transitionsFromGrades(step.notes, ev.grades.map((g) => g.score >= 0.7));
+          if (tr.bad.length || tr.good.length)
+            progressStore.set((p) => ({ ...p, transitions: decayTransitions(addTransitions(p.transitions, tr.bad), tr.good) }));
+        }
         if (rampRef.current) {
           const t = tempoRef.current;
           const next = ev.score >= 0.9 ? Math.min(1, t + 0.1) : ev.score < 0.7 ? Math.max(0.5, t - 0.1) : t;
@@ -334,7 +347,8 @@ export function RhythmStep({
   });
   const fallingAll: FallingNote[] = [
     ...accompaniment.map((x): FallingNote => ({ note: x.note, time: x.beat * beatMs, durationMs: x.duration * beatMs, state: 'begleitung' })),
-    ...fallingNotes,
+    // Ausgeblendete Noten erscheinen erst, wenn sie gespielt (bewertet) sind
+    ...fallingNotes.filter((f, i) => !hidden[i] || f.state !== 'offen'),
   ];
 
   // Nächste Taste(n) markieren
@@ -352,7 +366,7 @@ export function RhythmStep({
     const t = x.beat * beatMs;
     const graded = evaluation?.grades[i] && evaluation.grades[i].kind !== 'offen';
     const soon = running ? t - nowMs < beatMs * 0.9 && t - nowMs > -beatMs * 0.4 : i === 0;
-    if (soon && !graded) {
+    if (soon && !graded && !hidden[i]) {
       upcoming.add(x.note);
       if (x.finger && settings.showFingers) fingers[x.note] = x.finger;
     }
@@ -412,13 +426,14 @@ export function RhythmStep({
               preferFlats={step.preferFlats}
               pickup={pickup}
               notes={[
-                ...step.notes.map((x, i) => {
+                ...step.notes.flatMap((x, i) => {
+                  if (hidden[i] && fallingNotes[i].state === 'offen') return [];
                   const st = fallingNotes[i].state;
                   const t = x.beat * beatMs;
                   const isCurrent = running && st === 'offen' && t - nowMs < beatMs * 0.9 && t - nowMs > -beatMs * 0.5;
                   const state: ScoreNoteState = st === 'genau' || st === 'knapp' ? 'done' : st === 'falsch' ? 'wrong' : isCurrent ? 'current' : 'normal';
                   const hp = step.hairpins?.find((h) => Math.abs(h.from - x.beat) < 1e-6);
-                  return {
+                  return [{
                     note: x.note as number,
                     duration: x.duration,
                     beat: x.beat,
@@ -428,7 +443,7 @@ export function RhythmStep({
                     pedal: !!x.pedal,
                     staccato: x.art === 'staccato',
                     text: hp ? (hp.dir === 'cresc' ? 'cresc.' : 'dim.') : undefined,
-                  };
+                  }];
                 }),
                 ...accompaniment.map((x) => ({ note: x.note as number, duration: x.duration, beat: x.beat, state: 'begleitung' as const, staff: staffOf(x) })),
               ]}

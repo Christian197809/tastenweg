@@ -5,7 +5,7 @@ import { PATTERNS, type Pattern } from '../../engine/accompaniment';
 import { midiToSong, MidiFileError, parseMidi } from '../../engine/midiFile';
 import { addImportedSong, deleteImportedSong, importedSongsStore } from '../../storage/importedSongs';
 import { songLength, songParts, view, type HandChoice, type Song, type Step } from '../../content/types';
-import { barScores, mergeBars, nextSongReview, stageReached, STAGES, weakestBar } from '../../engine/songPractice';
+import { applyVariant, barScores, mergeBars, nextSongReview, stageReached, STAGES, VARIANTS, weakestBar, type Variant } from '../../engine/songPractice';
 import type { RhythmEvaluation } from '../../engine/rhythm';
 import { useControlAction, type ControlAction } from '../../input/inputBus';
 import { useStore } from '../../storage/store';
@@ -161,6 +161,8 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
   const [ramp, setRamp] = useState(false);
   const [tempo, setTempo] = useState(stage < STAGES.length ? startStage.tempo : 1);
   const [stageMsg, setStageMsg] = useState<string | null>(null);
+  const [variant, setVariant] = useState<Variant>('original');
+  const [memorize, setMemorize] = useState(0);
   const actionRef = useRef<((a: ControlAction) => boolean) | null>(null);
   const wakeHeld = useWakeLock(true);
   usePracticeTimer(true);
@@ -173,8 +175,12 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
 
   const parts = useMemo(() => {
     if (!song) return null;
-    return songParts(song, hand, accompany, range?.from ?? 0, range?.to ?? Infinity);
-  }, [song, hand, accompany, range]);
+    const p = songParts(song, hand, accompany, range?.from ?? 0, range?.to ?? Infinity);
+    return {
+      notes: applyVariant(p.notes, variant),
+      accompaniment: variant === 'stopp' ? applyVariant(p.accompaniment, 'stopp') : p.accompaniment,
+    };
+  }, [song, hand, accompany, range, variant]);
 
   const step = useMemo<Extract<Step, { kind: 'rhythm' }> | null>(
     () =>
@@ -235,12 +241,12 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
     const wholeSong = !range;
     progressStore.set((p) => {
       let q = recordSongResult(p, key, score);
-      // Problemstellen je Takt
-      const upd = barScores(parts.notes, ev.grades, range?.from ?? 0, bpb, pickup);
+      // Problemstellen je Takt (nicht bei „Stopp“, da sind die Takte gedehnt)
+      const upd = variant === 'stopp' ? {} : barScores(parts.notes, ev.grades, range?.from ?? 0, bpb, pickup);
       q = { ...q, songBars: { ...q.songBars, [barsKey]: mergeBars(q.songBars[barsKey], upd, barCount) } };
       // Geführte Stufen
       const cur = q.songStage[song.id] ?? 0;
-      if (cur < STAGES.length && stageReached(cur, { hand, wholeSong, tempo: runTempo, score })) {
+      if (variant === 'original' && memorize === 0 && cur < STAGES.length && stageReached(cur, { hand, wholeSong, tempo: runTempo, score })) {
         q = { ...q, songStage: { ...q.songStage, [song.id]: cur + 1 } };
         setStageMsg(cur + 1 >= STAGES.length ? 'Lied gelernt! Es kommt ab jetzt ab und zu in deiner Tagesübung zur Wiederholung.' : `Stufe ${cur + 1} geschafft – weiter mit „${STAGES[cur + 1].title}“.`);
       }
@@ -340,6 +346,30 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
           </div>
         </div>
       )}
+      <div class="control-row">
+        <span class="t-caption">Rhythmus</span>
+        <div class="segmented glass sections" role="group" aria-label="Rhythmus-Variante">
+          {VARIANTS.map((v) => (
+            <button key={v.id} aria-pressed={variant === v.id} onClick={() => setVariant(v.id)}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+        <span class="t-caption">Auswendig</span>
+        <div class="segmented glass" role="group" aria-label="Auswendig-Stufe">
+          {['Aus', '½', 'Anfänge', 'Ganz'].map((l, i) => (
+            <button key={l} aria-pressed={memorize === i} onClick={() => setMemorize(i)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      {variant !== 'original' && <div class="t-micro">{VARIANTS.find((v) => v.id === variant)!.text} Danach klappt das Original meist flüssiger.</div>}
+      {memorize > 0 && (
+        <div class="t-micro">
+          {memorize === 1 ? 'Jeder zweite Takt ist ausgeblendet.' : memorize === 2 ? 'Nur der erste Ton jedes Takts ist zu sehen.' : 'Alles aus dem Kopf – die Noten erscheinen erst, wenn du sie spielst.'}
+        </div>
+      )}
       {range && <div class="t-micro">{range.label}</div>}
       {ramp && <div class="t-micro">Tempo-Treppe: Nach jedem Durchgang mit mindestens 90 % wird es 10 % schneller, unter 70 % wieder langsamer.</div>}
     </div>
@@ -430,7 +460,8 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
       )}
 
       <RhythmStep
-        key={`${key}:${tempo}`}
+        key={`${key}:${tempo}:${variant}`}
+        memorize={memorize}
         step={step}
         accompaniment={parts.accompaniment}
         loop={loop}

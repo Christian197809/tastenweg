@@ -1,7 +1,9 @@
-import { IconArrowRight, IconEar, IconMic, IconNote, IconPiano, IconTimer } from '../components/icons';
+import { IconArrowRight, IconEar, IconMic, IconNote, IconPiano, IconTarget, IconTimer } from '../components/icons';
 
 const TOOLS = [
   { href: '#/notenlesen', icon: <IconNote />, title: 'Noten lesen', text: 'Note sehen, Taste spielen – schwache Noten kommen öfter.' },
+  { href: '#/blattspiel', icon: <IconNote />, title: 'Blattspiel', text: 'Jeden Tag neue, unbekannte Stücke vom Blatt spielen.' },
+  { href: '#/lektion/heute-gezielt', icon: <IconTarget />, title: 'Gezielt üben', text: 'Übungen zu deinen schwierigsten Übergängen.' },
   { href: '#/gehoer', icon: <IconEar />, title: 'Gehörbildung', text: 'Nachspielen, Intervalle und Dur/Moll erkennen.' },
   { href: '#/improvisieren', icon: <IconPiano />, title: 'Improvisieren', text: 'Frei spielen zur Begleitung der App.' },
   { href: '#/aufnahmen', icon: <IconMic />, title: 'Aufnahmen', text: 'Aufnehmen, anhören, mit der Vorlage vergleichen.' },

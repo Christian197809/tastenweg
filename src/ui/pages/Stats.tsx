@@ -6,6 +6,7 @@ import { useStore } from '../../storage/store';
 import { progressStore, streakDays, todayKey } from '../../storage/progress';
 import { IconArrowRight } from '../components/icons';
 import { fmtPercent } from '../nav';
+import { topTransitions } from '../../engine/drills';
 
 const GOAL_MIN = 15;
 const DAYS = 14;
@@ -188,6 +189,33 @@ export function StatsPage() {
                     </span>
                   </div>
                   <span class="t-micro num">{Math.round(v)}× daneben</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section class="glass card stack-v">
+          <div class="card-head">
+            <h2 class="t-headline">Knackpunkte</h2>
+            {topTransitions(p.transitions).length > 0 && (
+              <a class="btn btn-sm btn-primary" href="#/lektion/heute-gezielt">
+                Gezielt üben
+              </a>
+            )}
+          </div>
+          {topTransitions(p.transitions, 6, 1).length === 0 ? (
+            <div class="empty-hint">Keine auffälligen Übergänge – weiter so!</div>
+          ) : (
+            <div>
+              {topTransitions(p.transitions, 6, 1).map(([a, b]) => (
+                <div class="row" key={`${a}>${b}`}>
+                  <div class="row-main">
+                    <div class="t-label">
+                      {noteName(a)} → {noteName(b)}
+                    </div>
+                    <div class="t-micro num">Gewicht {Math.round((p.transitions[`${a}>${b}`] ?? 0) * 10) / 10} – sinkt, wenn es klappt</div>
+                  </div>
                 </div>
               ))}
             </div>

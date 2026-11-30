@@ -41,3 +41,37 @@ describe('Lieder wiederholen', () => {
     expect(nextSongReview({ interval: 4, due: 'x' }, 0.5, 'heute', add).interval).toBe(1);
   });
 });
+
+import { applyVariant, hiddenNotes } from './songPractice';
+
+describe('Rhythmische Varianten', () => {
+  const notes = rhythm('rechts', 'C4 D4 E4 F4 G4:2');
+  it('lang–kurz und kurz–lang verändern Paare, nicht lange Noten', () => {
+    const p = applyVariant(notes, 'punktiert');
+    expect(p.map((x) => [x.beat, x.duration])).toEqual([
+      [0, 1.5],
+      [1.5, 0.5],
+      [2, 1.5],
+      [3.5, 0.5],
+      [4, 2],
+    ]);
+    const u = applyVariant(notes, 'umgekehrt');
+    expect(u.slice(0, 2).map((x) => [x.beat, x.duration])).toEqual([
+      [0, 0.5],
+      [0.5, 1.5],
+    ]);
+  });
+  it('Stopp dehnt die Zeit', () => {
+    expect(applyVariant(notes, 'stopp').map((x) => x.beat)).toEqual([0, 2, 4, 6, 8]);
+  });
+});
+
+describe('Auswendig', () => {
+  const notes = rhythm('rechts', 'C4 D4 E4 F4 G4 A4 G4 F4');
+  it('blendet stufenweise aus', () => {
+    expect(hiddenNotes(notes, 0, 4).every((x) => !x)).toBe(true);
+    expect(hiddenNotes(notes, 1, 4)).toEqual([false, false, false, false, true, true, true, true]);
+    expect(hiddenNotes(notes, 2, 4)).toEqual([false, true, true, true, false, true, true, true]);
+    expect(hiddenNotes(notes, 3, 4).every((x) => x)).toBe(true);
+  });
+});

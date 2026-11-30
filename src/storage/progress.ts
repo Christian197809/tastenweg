@@ -20,7 +20,7 @@ export interface DailyPlan {
 
 export interface DailyItem {
   id: string;
-  kind: 'aufwaermen' | 'wiederholung' | 'noten' | 'neu' | 'lied';
+  kind: 'aufwaermen' | 'gezielt' | 'wiederholung' | 'noten' | 'blattspiel' | 'neu' | 'lied';
   title: string;
   detail: string;
   minutes: number;
@@ -48,10 +48,12 @@ export interface Progress {
   songStage: Record<string, number>;
   /** Wiederholung gelernter Lieder. */
   songReview: Record<string, { interval: number; due: string }>;
+  /** Schwierige Übergänge „von>nach“ (MIDI) mit Gewicht – für gezielte Übungen. */
+  transitions: Record<string, number>;
 }
 
 export function defaultProgress(): Progress {
-  return { lessons: {}, practice: {}, noteMistakes: {}, songs: {}, daily: null, songBars: {}, songStage: {}, songReview: {} };
+  return { lessons: {}, practice: {}, noteMistakes: {}, songs: {}, daily: null, songBars: {}, songStage: {}, songReview: {}, transitions: {} };
 }
 
 function numRecord(raw: unknown): Record<string, number> {
@@ -80,12 +82,13 @@ export function normalizeProgress(raw: unknown): Progress {
   }
   p.practice = numRecord(raw.practice);
   p.noteMistakes = numRecord(raw.noteMistakes);
+  p.transitions = numRecord(raw.transitions);
   if (isObject(raw.daily) && typeof raw.daily.date === 'string' && Array.isArray(raw.daily.items)) {
     p.daily = {
       date: raw.daily.date,
       items: raw.daily.items.filter(isObject).map((it) => ({
         id: String(it.id),
-        kind: (['aufwaermen', 'wiederholung', 'noten', 'neu', 'lied'].includes(String(it.kind)) ? it.kind : 'neu') as DailyItem['kind'],
+        kind: (['aufwaermen', 'gezielt', 'wiederholung', 'noten', 'blattspiel', 'neu', 'lied'].includes(String(it.kind)) ? it.kind : 'neu') as DailyItem['kind'],
         title: String(it.title ?? ''),
         detail: String(it.detail ?? ''),
         minutes: typeof it.minutes === 'number' ? it.minutes : 3,

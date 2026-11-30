@@ -29,6 +29,7 @@ import { useStore } from '../../storage/store';
 import { settingsStore } from '../../storage/settings';
 import { markDailyDone, progressStore, recordLessonResult } from '../../storage/progress';
 import { dailyLesson } from '../../engine/daily';
+import { addTransitions, decayTransitions, drillLesson, hesitations } from '../../engine/drills';
 import { usePracticeTimer } from '../practice';
 import { Keyboard } from '../components/Keyboard';
 import { Illustration } from '../components/Illustration';
@@ -42,11 +43,14 @@ const AUTO_ADVANCE_MS = 1300;
 export function LessonPage({ id, fromDaily = false }: { id: string; fromDaily?: boolean }) {
   const progress = useStore(progressStore);
   const found = findLesson(id);
-  const daily = found ? null : dailyLesson(progress, id);
+  const daily = found ? null : id === 'heute-gezielt' ? drillLesson(progress.transitions, 'heute-gezielt') : dailyLesson(progress, id);
   if (!found && !daily) {
     return (
       <section class="glass card stack-v">
-        <h2 class="t-headline">Lektion nicht gefunden</h2>
+        <h2 class="t-headline">{id === 'heute-gezielt' ? 'Noch keine Knackpunkte' : 'Lektion nicht gefunden'}</h2>
+        {id === 'heute-gezielt' && (
+          <div class="t-body">Spiel ein paar Lektionen oder Lieder – Übergänge, bei denen du zögerst oder danebengreifst, erscheinen dann hier als gezielte Übung.</div>
+        )}
         <a class="btn glass" href={fromDaily ? '#/' : '#/lernpfad'}>
           {fromDaily ? 'Zur Tagesübung' : 'Zum Lernpfad'}
         </a>
@@ -68,6 +72,12 @@ export function LessonPage({ id, fromDaily = false }: { id: string; fromDaily?: 
 function LessonRunner({ lesson, headline, fromDaily }: { lesson: Lesson; headline: string; fromDaily: boolean }) {
   const settings = useStore(settingsStore);
   const [run, setRun] = useState<RunState>(startRun);
+  const runRef = useRef(run);
+  runRef.current = run;
+  const lastCorrect = useRef<number | null>(null);
+  const gaps = useRef<{ i: number; gap: number }[]>([]);
+  const badPairs = useRef<[number, number][]>([]);
+  const [hesitant, setHesitant] = useState<string[]>([]);
   const [paused, setPaused] = useState(false);
   const [demoIndex, setDemoIndex] = useState<number | null>(null);
   const [showTargets, setShowTargets] = useState(false);
@@ -87,10 +97,41 @@ function LessonRunner({ lesson, headline, fromDaily }: { lesson: Lesson; headlin
     () =>
       onNote((e) => {
         if (e.type !== 'noteon' || blockedRef.current) return;
+        // Zögern und falsche Übergänge im Wartemodus mitschreiben
+        const cur = runRef.current;
+        const st = currentStep(lesson, cur);
+        if (st.kind === 'play' && !cur.step.complete) {
+          const expected = st.notes[cur.step.pos];
+          if (e.note === expected.note) {
+            if (cur.step.pos > 0 && lastCorrect.current !== null) gaps.current.push({ i: cur.step.pos, gap: e.time - lastCorrect.current });
+            lastCorrect.current = e.time;
+          } else if (cur.step.pos > 0) {
+            badPairs.current.push([st.notes[cur.step.pos - 1].note, expected.note]);
+          }
+        }
         setRun((s) => handleNote(lesson, s, e.note));
       }),
     [lesson],
   );
+
+  // Nach einem Spielschritt: Zögern auswerten, Übergänge merken
+  useEffect(() => {
+    if (step.kind !== 'play' || !run.step.complete) return;
+    const idx = hesitations(gaps.current.map((g) => g.gap));
+    const slow = idx.map((k) => gaps.current[k].i).map((i) => [step.notes[i - 1].note, step.notes[i].note] as [number, number]);
+    const good = step.notes.slice(1).map((x, i) => [step.notes[i].note, x.note] as [number, number]);
+    const bad = [...badPairs.current, ...slow];
+    if (slow.length) setHesitant((h) => [...h, ...slow.map(([a, b]) => `${noteName(a)} → ${noteName(b)}`)]);
+    progressStore.set((p) => ({ ...p, transitions: decayTransitions(addTransitions(p.transitions, bad), good.filter((g) => !bad.some((b) => b[0] === g[0] && b[1] === g[1]))) }));
+    gaps.current = [];
+    badPairs.current = [];
+    lastCorrect.current = null;
+  }, [run.step.complete, run.stepIndex]);
+  useEffect(() => {
+    gaps.current = [];
+    badPairs.current = [];
+    lastCorrect.current = null;
+  }, [run.stepIndex]);
 
   // Steuertasten, die die Aufgabe selbst braucht, gelten als Noten
   useEffect(() => {
@@ -190,7 +231,7 @@ function LessonRunner({ lesson, headline, fromDaily }: { lesson: Lesson; headlin
   const keys = settings.controlKeys;
 
   if (run.finished && result) {
-    return <ResultView lesson={lesson} result={result} hasNext={!!next} fromDaily={fromDaily} onRetry={retryLesson} onNext={goNext} />;
+    return <ResultView lesson={lesson} result={result} hasNext={!!next} fromDaily={fromDaily} hesitant={hesitant} onRetry={retryLesson} onNext={goNext} />;
   }
 
   return (
@@ -546,10 +587,11 @@ function ResultView(props: {
   result: ReturnType<typeof runResult>;
   hasNext: boolean;
   fromDaily: boolean;
+  hesitant: string[];
   onRetry: () => void;
   onNext: () => void;
 }) {
-  const { lesson, result, hasNext, fromDaily, onRetry, onNext } = props;
+  const { lesson, result, hasNext, fromDaily, hesitant, onRetry, onNext } = props;
   const nextLabel = fromDaily ? 'Zurück zur Tagesübung' : hasNext ? 'Nächste Lektion' : 'Zum Lernpfad';
   const keys = settingsStore.get().controlKeys;
   const passed = result.stars >= 1;
@@ -575,6 +617,14 @@ function ResultView(props: {
         </div>
       </div>
       {!passed && <div class="t-micro">Ab 60 % Genauigkeit (1 Stern) wird die nächste Lektion frei.</div>}
+      {hesitant.length > 0 && (
+        <div class="banner banner-info">
+          <span class="t-micro">
+            Hier hast du kurz gezögert: {[...new Set(hesitant)].slice(0, 4).join(', ')}. Diese Stellen kommen als „Gezielt üben“ in deine
+            Tagesübung.
+          </span>
+        </div>
+      )}
       <div class="button-row">
         <button class="btn btn-primary" onClick={passed ? onNext : onRetry}>
           {passed ? nextLabel : 'Nochmal versuchen'} <IconArrowRight />
