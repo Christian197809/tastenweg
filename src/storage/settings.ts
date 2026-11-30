@@ -31,6 +31,8 @@ export interface Settings {
   notationView: 'tasten' | 'noten';
   /** Anschlag-Kalibrierung: typische Velocity bei „ganz leise“ und „ganz laut“. */
   dynamics: { soft: number; loud: number } | null;
+  /** ES520 im Multi-Timbral-Modus: Begleitung auf Kanal 2 mit eigenem Klang. */
+  accompSound: { enabled: boolean; program: number; volume: number };
 }
 
 export const DEFAULT_CONTROL_KEYS: ControlKeys = { repeat: 21, next: 23, pause: 24 }; // A0, H0, C1
@@ -49,6 +51,7 @@ export function defaultSettings(): Settings {
     showFallingNotes: true,
     notationView: 'tasten',
     dynamics: null,
+    accompSound: { enabled: false, program: 1, volume: 90 },
   };
 }
 
@@ -74,6 +77,13 @@ export function normalizeSettings(raw: unknown): Settings {
     metronomeTarget: raw.metronomeTarget === 'klavier' ? 'klavier' : 'lautsprecher',
     showFallingNotes: typeof raw.showFallingNotes === 'boolean' ? raw.showFallingNotes : true,
     notationView: raw.notationView === 'noten' ? 'noten' : 'tasten',
+    accompSound: isObject(raw.accompSound)
+      ? {
+          enabled: raw.accompSound.enabled === true,
+          program: typeof raw.accompSound.program === 'number' ? Math.max(1, Math.min(128, Math.round(raw.accompSound.program))) : 1,
+          volume: typeof raw.accompSound.volume === 'number' ? Math.max(0, Math.min(127, Math.round(raw.accompSound.volume))) : 90,
+        }
+      : d.accompSound,
     dynamics:
       isObject(raw.dynamics) && typeof raw.dynamics.soft === 'number' && typeof raw.dynamics.loud === 'number'
         ? { soft: raw.dynamics.soft, loud: raw.dynamics.loud }

@@ -5,6 +5,7 @@ import { transposedKey, transposeSong } from '../../content/transpose';
 import { PATTERNS, type Pattern } from '../../engine/accompaniment';
 import { midiToSong, MidiFileError, parseMidi } from '../../engine/midiFile';
 import { addImportedSong, deleteImportedSong, importedSongsStore } from '../../storage/importedSongs';
+import { profilesStore } from '../../storage/profiles';
 import { songLength, songParts, view, type HandChoice, type Song, type Step } from '../../content/types';
 import { applyVariant, barScores, mergeBars, nextSongReview, stageReached, STAGES, VARIANTS, weakestBar, type Variant } from '../../engine/songPractice';
 import type { RhythmEvaluation } from '../../engine/rhythm';
@@ -168,6 +169,11 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
   const [tempo, setTempo] = useState(stage < STAGES.length ? startStage.tempo : 1);
   const [stageMsg, setStageMsg] = useState<string | null>(null);
   const [variant, setVariant] = useState<Variant>('original');
+  const [duo, setDuo] = useState(false);
+  const [duoResult, setDuoResult] = useState<{ top: number; bottom: number } | null>(null);
+  const profiles = useStore(profilesStore);
+  const [topName, setTopName] = useState(profiles.list[1]?.name ?? 'Spieler 1');
+  const [bottomName, setBottomName] = useState(profiles.list[0]?.name ?? 'Spieler 2');
   const [memorize, setMemorize] = useState(0);
   const actionRef = useRef<((a: ControlAction) => boolean) | null>(null);
   const wakeHeld = useWakeLock(true);
@@ -182,12 +188,15 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
   const hasLeft = (song?.left.length ?? 0) > 0;
   const parts = useMemo(() => {
     if (!song) return null;
-    const p = songParts(song, hasLeft ? hand : 'rechts', accompany, range?.from ?? 0, range?.to ?? Infinity);
+    // Zu zweit: beide Hände, Melodie eine Oktave höher, damit beide Platz haben
+    const effHand = duo && hasLeft ? 'beide' : hasLeft ? hand : 'rechts';
+    const p = songParts(song, effHand, duo ? false : accompany, range?.from ?? 0, range?.to ?? Infinity);
+    if (duo) p.notes = p.notes.map((x) => (x.hand === 'rechts' && x.note !== null ? { ...x, note: x.note + 12, finger: undefined } : { ...x, finger: undefined }));
     return {
       notes: applyVariant(p.notes, variant),
       accompaniment: variant === 'stopp' ? applyVariant(p.accompaniment, 'stopp') : p.accompaniment,
     };
-  }, [song, hand, accompany, range, variant]);
+  }, [song, hand, accompany, range, variant, duo]);
 
   const step = useMemo<Extract<Step, { kind: 'rhythm' }> | null>(
     () =>
@@ -198,7 +207,7 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
             bpm: song.bpm,
             beatsPerBar: song.beatsPerBar,
             notes: parts.notes,
-            view: view('C3', 'C5'),
+            view: duo ? view('C3', 'C6') : view('C3', 'C5'),
             key: song.key,
             preferFlats: keyInfo.preferFlats,
             pickup: !range || range.from === 0 ? pickup : 0,
@@ -247,6 +256,14 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
 
   const onResult = (score: number, _n: number, ev: RhythmEvaluation, runTempo: number) => {
     const wholeSong = !range;
+    if (duo) {
+      const part = (h: 'rechts' | 'links') => {
+        const gs = parts.notes.map((x, i) => (x.hand === h ? ev.grades[i] : null)).filter((g): g is NonNullable<typeof g> => !!g);
+        return gs.length ? gs.reduce((s2, g) => s2 + g.score, 0) / gs.length : 0;
+      };
+      setDuoResult({ top: part('rechts'), bottom: part('links') });
+      return; // Zu zweit zählt nicht für den eigenen Lernstand
+    }
     progressStore.set((p) => {
       let q = recordSongResult(p, key, score);
       // Problemstellen je Takt (nicht bei „Stopp“, da sind die Takte gedehnt)
@@ -354,6 +371,34 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
           </div>
         </div>
       )}
+      {hasLeft && (
+        <div class="control-row">
+          <span class="t-caption">Zu zweit</span>
+          <div class="segmented glass" role="group" aria-label="Zu zweit spielen">
+            <button aria-pressed={!duo} onClick={() => setDuo(false)}>
+              Aus
+            </button>
+            <button
+              aria-pressed={duo}
+              onClick={() => {
+                setDuo(true);
+                setDuoResult(null);
+              }}
+            >
+              An
+            </button>
+          </div>
+          {duo && (
+            <>
+              <span class="t-caption">Oben (Melodie)</span>
+              <input class="field name-field" value={topName} maxLength={20} aria-label="Name oben" onInput={(e) => setTopName((e.currentTarget as HTMLInputElement).value)} />
+              <span class="t-caption">Unten (Begleitung)</span>
+              <input class="field name-field" value={bottomName} maxLength={20} aria-label="Name unten" onInput={(e) => setBottomName((e.currentTarget as HTMLInputElement).value)} />
+            </>
+          )}
+        </div>
+      )}
+      {duo && <div class="t-micro">Zwei Personen an einem Klavier: oben spielt die Melodie eine Oktave höher, unten die linke Hand. Beide werden getrennt bewertet.</div>}
       <div class="control-row">
         <span class="t-caption">Rhythmus</span>
         <div class="segmented glass sections" role="group" aria-label="Rhythmus-Variante">
@@ -488,8 +533,19 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
         </section>
       )}
 
+      {duo && duoResult && (
+        <div class="banner banner-pos duo-result">
+          <span>
+            Oben ({topName}): <strong>{fmtPercent(duoResult.top)}</strong>
+          </span>
+          <span>
+            Unten ({bottomName}): <strong>{fmtPercent(duoResult.bottom)}</strong>
+          </span>
+          <span class="t-micro">{Math.abs(duoResult.top - duoResult.bottom) < 0.1 ? 'Super zusammengespielt!' : 'Tauscht doch mal die Plätze!'}</span>
+        </div>
+      )}
       <RhythmStep
-        key={`${key}:${tempo}:${variant}:${semis}:${pattern}`}
+        key={`${key}:${tempo}:${variant}:${semis}:${pattern}:${duo}`}
         memorize={memorize}
         step={step}
         accompaniment={parts.accompaniment}

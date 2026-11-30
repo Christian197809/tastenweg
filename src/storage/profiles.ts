@@ -22,6 +22,8 @@ export interface Profile {
 export interface ProfilesState {
   list: Profile[];
   activeId: string | null;
+  /** Gemeinsames Wochenziel der Familie in Minuten (0 = aus). */
+  weeklyGoal?: number;
 }
 
 /** Einstellungen, die jeder Benutzer für sich hat. */
@@ -45,7 +47,7 @@ export function normalizeProfiles(raw: unknown): ProfilesState {
     .slice(0, MAX_PROFILES)
     .map((p, i) => ({ id: p.id as string, name: (p.name as string).slice(0, 24), color: typeof p.color === 'number' ? p.color : i }));
   const activeId = typeof raw.activeId === 'string' && list.some((p) => p.id === raw.activeId) ? raw.activeId : (list[0]?.id ?? null);
-  return { list, activeId };
+  return { list, activeId, weeklyGoal: typeof raw.weeklyGoal === 'number' ? Math.max(0, Math.round(raw.weeklyGoal)) : 0 };
 }
 
 export const profilesStore = createStore<ProfilesState>('profiles', () => ({ list: [], activeId: null }), normalizeProfiles);
@@ -111,7 +113,7 @@ export async function initProfiles(): Promise<void> {
     } catch {
       /* egal */
     }
-    state = { list: [{ id, name: 'Benutzer 1', color: 0 }], activeId: id };
+    state = { list: [{ id, name: 'Benutzer 1', color: 0 }], activeId: id, weeklyGoal: 0 };
     profilesStore.set(state);
   }
   await activateProfile(state.activeId ?? state.list[0].id);
@@ -139,7 +141,7 @@ export async function deleteProfile(id: string): Promise<void> {
   const s = profilesStore.get();
   if (s.list.length <= 1) return;
   const rest = s.list.filter((p) => p.id !== id);
-  profilesStore.set({ list: rest, activeId: s.activeId === id ? rest[0].id : s.activeId });
+  profilesStore.set({ ...s, list: rest, activeId: s.activeId === id ? rest[0].id : s.activeId });
   await Promise.all([kvDelete(progressKey(id)), kvDelete(recordingsKey(id)), kvDelete(prefsKey(id))]);
   try {
     localStorage.removeItem(`tw-trainer-best:${id}`);

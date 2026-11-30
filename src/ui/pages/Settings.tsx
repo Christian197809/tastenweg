@@ -5,7 +5,7 @@ import { DEFAULT_CONTROL_KEYS, settingsStore, type ControlKeys, type SoundTarget
 import { defaultProgress, progressStore } from '../../storage/progress';
 import { applyBackup, BackupError, downloadBackup, parseBackup } from '../../storage/backup';
 import { activeProfile } from '../../storage/profiles';
-import { evenSequence, getSpeakerState, onSpeakerState, playSequence } from '../../audio/output';
+import { applyAccompSound, evenSequence, getSpeakerState, onSpeakerState, playNote, playSequence } from '../../audio/output';
 import { cancelCapture, captureNextKey } from '../../input/inputBus';
 import { IconPlay } from '../components/icons';
 import { describeKey } from '../nav';
@@ -119,6 +119,8 @@ export function SettingsPage() {
             </a>
           </div>
         </section>
+
+        <AccompSoundCard />
 
         <ControlKeysCard />
 
@@ -275,6 +277,54 @@ function DataCard() {
           Fortschritt zurücksetzen
         </button>
       </div>
+    </section>
+  );
+}
+
+function AccompSoundCard() {
+  const settings = useStore(settingsStore);
+  const a = settings.accompSound;
+  const setA = (patch: Partial<typeof a>) => settingsStore.set((x) => ({ ...x, accompSound: { ...x.accompSound, ...patch } }));
+  const test = () => {
+    applyAccompSound();
+    const at = performance.now() + 100;
+    [48, 52, 55, 60].forEach((n, i) => playNote(n, { at: at + i * 300, durationMs: 1400 - i * 300, velocity: 70, accompaniment: true }));
+    [72, 76, 79].forEach((n, i) => playNote(n, { at: at + 1400 + i * 350, durationMs: 330, velocity: 85 }));
+  };
+  return (
+    <section class="glass card stack-v">
+      <h2 class="t-headline">Begleitklang am ES520</h2>
+      <div class="t-caption">
+        Das ES520 kann über MIDI zwei Klänge gleichzeitig spielen: deine Melodie als Flügel, die Begleitung der App z. B. als Streicher oder E-Piano.
+      </div>
+      <Toggle label="Eigener Klang für die Begleitung" value={a.enabled} onChange={(v) => setA({ enabled: v })} />
+      {a.enabled && (
+        <>
+          <div class="banner banner-info">
+            <span class="t-micro">
+              Einmalig am Klavier einschalten: in den MIDI-Einstellungen des ES520 „Multi-Timbral-Modus“ auf „Ein“. Die Begleitung kommt dann auf MIDI-Kanal 2.
+            </span>
+          </div>
+          <div class="control-row">
+            <span class="t-caption">Klang-Nummer</span>
+            <button class="btn btn-sm btn-icon glass" aria-label="Vorheriger Klang" onClick={() => setA({ program: Math.max(1, a.program - 1) })}>
+              −
+            </button>
+            <span class="t-metric num">{a.program}</span>
+            <button class="btn btn-sm btn-icon glass" aria-label="Nächster Klang" onClick={() => setA({ program: Math.min(128, a.program + 1) })}>
+              +
+            </button>
+            <button class="btn glass" onClick={test}>
+              <IconPlay /> Testen
+            </button>
+          </div>
+          <div class="control-row">
+            <span class="t-caption">Lautstärke</span>
+            <input class="slider" type="range" min={20} max={127} value={a.volume} aria-label="Lautstärke der Begleitung" onInput={(e) => setA({ volume: Number((e.currentTarget as HTMLInputElement).value) })} />
+          </div>
+          <div class="t-micro">Blättere mit − / + durch die Klänge und tippe „Testen“: erst die Begleitung (tief), dann die Melodie als Flügel.</div>
+        </>
+      )}
     </section>
   );
 }

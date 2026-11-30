@@ -7,6 +7,8 @@ import { progressStore, streakDays, todayKey, type DailyItem } from '../../stora
 import { useControlAction } from '../../input/inputBus';
 import { IconArrowRight, IconCheck } from '../components/icons';
 import { describeKey, navigate } from '../nav';
+import { profilesStore } from '../../storage/profiles';
+import { FamilyGoal } from './Profiles';
 
 const GOAL_MIN = 15;
 
@@ -132,6 +134,13 @@ export function TodayPage() {
               <IconCheck /> Alles erledigt – stark! Wenn du noch Lust hast: Liederbuch oder Notenlese-Trainer.
             </div>
           )}
+        </section>
+      )}
+
+      {(profilesStore.get().weeklyGoal ?? 0) > 0 && (
+        <section class="glass card stack-v">
+          <h2 class="t-headline">Familie diese Woche</h2>
+          <FamilyGoal />
         </section>
       )}
 

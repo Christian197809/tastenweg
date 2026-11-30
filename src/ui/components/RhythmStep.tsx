@@ -164,7 +164,7 @@ export function RhythmStep({
   const start = async (demo: boolean) => {
     stop();
     unlockMetronome();
-    if (demo) await prepareOutput().catch(() => undefined);
+    if (demo || accompaniment.length) await prepareOutput().catch(() => undefined);
     // Tempo immer frisch lesen (Tempo-Treppe ändert es zwischen zwei Durchgängen)
     const beatMs = 60000 / (step.bpm * tempoRef.current);
     const t0 = performance.now() + 350;
@@ -192,7 +192,7 @@ export function RhythmStep({
     stopPlayback();
     for (let b = -countIn; b < totalBeats; b++) click(begin + b * beatMs, ((((b - pickup) % bpb) + bpb) % bpb) === 0);
     for (const x of accompaniment) {
-      if (x.note !== null) playNote(x.note, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.95, velocity: 62 });
+      if (x.note !== null) playNote(x.note, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.95, velocity: 62, accompaniment: true });
     }
     if (demo) {
       for (const x of step.notes) {

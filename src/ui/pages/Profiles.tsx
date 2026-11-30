@@ -33,7 +33,7 @@ interface Summary {
 }
 
 /** Kurzer Überblick je Profil (liest dessen Fortschritt direkt aus dem Speicher). */
-function useSummaries(list: Profile[]): Record<string, Summary> {
+export function useSummaries(list: Profile[]): Record<string, Summary> {
   const [data, setData] = useState<Record<string, Summary>>({});
   const ids = list.map((p) => p.id).join(',');
   useEffect(() => {
@@ -210,6 +210,19 @@ export function ProfilesPage() {
       </section>
 
       <section class="glass card stack-v">
+        <h2 class="t-headline">Familien-Wochenziel</h2>
+        <div class="t-caption">Gemeinsame Übungsminuten aller Benutzer pro Woche – zusammen statt gegeneinander.</div>
+        <div class="segmented glass sections" role="group" aria-label="Wochenziel">
+          {[0, 60, 120, 180, 300, 420].map((m) => (
+            <button key={m} aria-pressed={(state.weeklyGoal ?? 0) === m} onClick={() => profilesStore.set((x) => ({ ...x, weeklyGoal: m }))}>
+              {m === 0 ? 'Aus' : `${m} Min.`}
+            </button>
+          ))}
+        </div>
+        <FamilyGoal />
+      </section>
+
+      <section class="glass card stack-v">
         <h2 class="t-headline">Benutzer hinzufügen</h2>
         {canAdd ? (
           <form class="inline-form" onSubmit={add}>
@@ -233,5 +246,38 @@ export function ProfilesPage() {
         </div>
       </section>
     </>
+  );
+}
+
+/** Fortschritt zum Familien-Wochenziel (alle Benutzer zusammen). */
+export function FamilyGoal() {
+  const state = useStore(profilesStore);
+  const sums = useSummaries(state.list);
+  const goal = state.weeklyGoal ?? 0;
+  if (!goal) return null;
+  const total = state.list.reduce((s, p) => s + (sums[p.id]?.minutesWeek ?? 0), 0);
+  return (
+    <div class="stack-v family-goal">
+      <div class="card-head">
+        <span class="t-label num">
+          {total} von {goal} Minuten diese Woche
+        </span>
+        {total >= goal && <span class="chip chip-pos">Ziel erreicht!</span>}
+      </div>
+      <div class="stack" role="img" aria-label={`Familienziel: ${total} von ${goal} Minuten`}>
+        {state.list.map((p) => (
+          <span key={p.id} style={{ flex: `0 0 ${Math.min(100, ((sums[p.id]?.minutesWeek ?? 0) / goal) * 100)}%`, background: `var(--chart-${p.color + 1})` }} />
+        ))}
+      </div>
+      <div class="statusbar">
+        <div>
+          {state.list.map((p) => (
+            <span class="chip chip-sm" key={p.id}>
+              <Avatar profile={p} size="sm" /> {p.name}: {sums[p.id]?.minutesWeek ?? 0} Min.
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

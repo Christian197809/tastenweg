@@ -92,5 +92,6 @@ describe('Profile', () => {
     expect(freeColor([{ id: 'a', name: 'A', color: 0 }])).toBe(1);
     expect(normalizeProfiles({ list: [{ id: 'x', name: 'X' }], activeId: 'nope' }).activeId).toBe('x');
     expect(normalizeProfiles(null).list).toEqual([]);
+    expect(normalizeProfiles({ list: [], weeklyGoal: 120 }).weeklyGoal).toBe(120);
   });
 });

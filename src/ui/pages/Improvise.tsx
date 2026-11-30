@@ -81,7 +81,7 @@ export function ImprovisePage() {
     for (let b = 0; b < style.beatsPerBar; b++) click(t0 + b * beatMs, b === 0);
     for (let r = 0; r < REPEATS; r++) {
       const lh = generateLeftHand(chordSpans(bars, style.beatsPerBar, r * bars.length * style.beatsPerBar), style.pattern, style.beatsPerBar);
-      for (const x of lh) if (x.note !== null) playNote(x.note, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.95, velocity: 60 });
+      for (const x of lh) if (x.note !== null) playNote(x.note, { at: begin + x.beat * beatMs, durationMs: x.duration * beatMs * 0.95, velocity: 60, accompaniment: true });
     }
     events.current = [];
     fitData.current = [];

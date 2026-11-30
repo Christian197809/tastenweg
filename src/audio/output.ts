@@ -71,6 +71,22 @@ export function effectiveTarget(): 'klavier' | 'lautsprecher' {
 /** Vor dem Abspielen aufrufen (am besten direkt im Klick-Handler, wegen iOS). */
 export async function prepareOutput(): Promise<void> {
   if (effectiveTarget() === 'lautsprecher') await loadSpeaker();
+  else applyAccompSound();
+}
+
+/** Kanal 2 des ES520 auf den gewählten Begleitklang stellen (Programmwechsel + Lautstärke). */
+export function applyAccompSound(): void {
+  const a = settingsStore.get().accompSound;
+  const midi = getMidi();
+  if (!a.enabled || !midi.getSelectedOutput()?.connected) return;
+  midi.send([0xc1, (a.program - 1) & 0x7f]);
+  midi.send([0xb1, 7, a.volume & 0x7f]);
+}
+
+/** MIDI-Kanal für Begleitstimmen: 2 bei aktivem Begleitklang, sonst 1. */
+export function accompChannel(): number {
+  const a = settingsStore.get().accompSound;
+  return a.enabled && effectiveTarget() === 'klavier' ? 2 : 1;
 }
 
 export interface PlayOptions {
@@ -78,6 +94,8 @@ export interface PlayOptions {
   durationMs?: number;
   /** Startzeit in performance.now()-ms; ohne Angabe sofort. */
   at?: number;
+  /** Begleitstimme (bei aktivem Begleitklang auf Kanal 2). */
+  accompaniment?: boolean;
 }
 
 export function playNote(note: number, opts: PlayOptions = {}): void {
@@ -88,8 +106,9 @@ export function playNote(note: number, opts: PlayOptions = {}): void {
 
   if (effectiveTarget() === 'klavier') {
     const midi = getMidi();
-    midi.send(noteOn(note, velocity), at);
-    midi.send(noteOff(note), at + dur);
+    const ch = opts.accompaniment ? accompChannel() : 1;
+    midi.send(noteOn(note, velocity, ch), at);
+    midi.send(noteOff(note, ch), at + dur);
     return;
   }
   if (!sampler || !tone) {
@@ -124,7 +143,7 @@ export function releaseNote(note: number): void {
 export function stopAll(): void {
   const midi = getMidi();
   midi.cancelScheduled();
-  if (midi.getSelectedOutput()?.connected) allNotesOff().forEach((m) => midi.send(m));
+  if (midi.getSelectedOutput()?.connected) [...allNotesOff(1), ...allNotesOff(2)].forEach((m) => midi.send(m));
   sampler?.releaseAll();
   cancelSequence();
 }
