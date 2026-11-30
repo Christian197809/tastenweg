@@ -6,6 +6,8 @@ const TOOLS = [
   { href: '#/lektion/heute-gezielt', icon: <IconTarget />, title: 'Gezielt üben', text: 'Übungen zu deinen schwierigsten Übergängen.' },
   { href: '#/gehoer', icon: <IconEar />, title: 'Gehörbildung', text: 'Nachspielen, Intervalle und Dur/Moll erkennen.' },
   { href: '#/improvisieren', icon: <IconPiano />, title: 'Improvisieren', text: 'Frei spielen zur Begleitung der App.' },
+  { href: '#/haltung', icon: <IconTarget />, title: 'Haltungs-Check', text: 'Experimentell: Die Kamera achtet auf Schultern, Kopf und Unterarme.' },
+  { href: '#/bericht', icon: <IconNote />, title: 'Bericht', text: 'Übersicht der letzten Tage für eine Lehrkraft.' },
   { href: '#/aufnahmen', icon: <IconMic />, title: 'Aufnahmen', text: 'Aufnehmen, anhören, mit der Vorlage vergleichen.' },
   { href: '#/metronom', icon: <IconTimer />, title: 'Metronom', text: 'Zum freien Üben im Takt.' },
 ];

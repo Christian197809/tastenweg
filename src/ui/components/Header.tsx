@@ -50,7 +50,7 @@ export function Header({ route }: { route: string }) {
         </a>
         <a
           href="#/training"
-          aria-current={['/training', '/notenlesen', '/gehoer', '/improvisieren', '/aufnahme', '/metronom', '/blattspiel'].some((r) => route.startsWith(r)) ? 'page' : undefined}
+          aria-current={['/training', '/notenlesen', '/gehoer', '/improvisieren', '/aufnahme', '/metronom', '/blattspiel', '/haltung', '/bericht'].some((r) => route.startsWith(r)) ? 'page' : undefined}
         >
           <IconTarget /> <span class="nav-label">Training</span>
         </a>

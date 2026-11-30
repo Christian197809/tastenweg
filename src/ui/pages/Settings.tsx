@@ -133,6 +133,11 @@ export function SettingsPage() {
             onChange={(v) => update({ showAllNames: v })}
           />
           <Toggle
+            label="Pausen-Erinnerung nach 20 Minuten"
+            value={settings.breakReminder}
+            onChange={(v) => update({ breakReminder: v })}
+          />
+          <Toggle
             label="Fallende Noten im Rhythmusmodus"
             value={settings.showFallingNotes}
             onChange={(v) => update({ showFallingNotes: v })}

@@ -62,6 +62,11 @@ export function StatsPage() {
         <h1>Statistik</h1>
         <div class="t-micro">Alles wird nur auf diesem Gerät gezählt.</div>
       </div>
+      <div class="button-row">
+        <a class="btn glass" href="#/bericht">
+          Bericht für die Lehrkraft
+        </a>
+      </div>
 
       <section class="grid-kpi">
         <div class={`glass tile${streak >= 3 ? ' tile-pos' : ''}`}>

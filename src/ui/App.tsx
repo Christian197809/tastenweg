@@ -13,10 +13,13 @@ import { TodayPage } from './pages/Today';
 import { StatsPage } from './pages/Stats';
 import { ProfilePicker, ProfilesPage } from './pages/Profiles';
 import { TrainingPage } from './pages/Training';
+import { BreakReminder } from './components/BreakReminder';
 import { EarPage } from './pages/Ear';
 import { ImprovisePage } from './pages/Improvise';
 import { SightReadingPage } from './pages/SightReading';
 import { SongEditorPage } from './pages/SongEditor';
+import { ReportPage } from './pages/Report';
+import { PosturePage } from './pages/Posture';
 import { useStore } from '../storage/store';
 import { profilesStore } from '../storage/profiles';
 
@@ -65,6 +68,10 @@ function Page({ route: full }: { route: string }) {
       return <ImprovisePage />;
     case '/blattspiel':
       return <SightReadingPage />;
+    case '/bericht':
+      return <ReportPage />;
+    case '/haltung':
+      return <PosturePage />;
     default:
       return <TodayPage />;
   }
@@ -107,6 +114,7 @@ export function App() {
         <main class="stack-v">
           <Page route={route} />
         </main>
+        <BreakReminder />
         {!inLesson && (
           <footer class="t-micro footer num">
             Tastenweg {__APP_VERSION__} · Stand {new Date(__BUILD_TIME__).toLocaleString('de-DE')}

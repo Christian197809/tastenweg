@@ -33,6 +33,8 @@ export interface Settings {
   dynamics: { soft: number; loud: number } | null;
   /** ES520 im Multi-Timbral-Modus: Begleitung auf Kanal 2 mit eigenem Klang. */
   accompSound: { enabled: boolean; program: number; volume: number };
+  /** Nach 20 Minuten Üben an eine kurze Lockerungspause erinnern. */
+  breakReminder: boolean;
 }
 
 export const DEFAULT_CONTROL_KEYS: ControlKeys = { repeat: 21, next: 23, pause: 24 }; // A0, H0, C1
@@ -52,6 +54,7 @@ export function defaultSettings(): Settings {
     notationView: 'tasten',
     dynamics: null,
     accompSound: { enabled: false, program: 1, volume: 90 },
+    breakReminder: true,
   };
 }
 
@@ -77,6 +80,7 @@ export function normalizeSettings(raw: unknown): Settings {
     metronomeTarget: raw.metronomeTarget === 'klavier' ? 'klavier' : 'lautsprecher',
     showFallingNotes: typeof raw.showFallingNotes === 'boolean' ? raw.showFallingNotes : true,
     notationView: raw.notationView === 'noten' ? 'noten' : 'tasten',
+    breakReminder: typeof raw.breakReminder === 'boolean' ? raw.breakReminder : true,
     accompSound: isObject(raw.accompSound)
       ? {
           enabled: raw.accompSound.enabled === true,

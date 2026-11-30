@@ -7,17 +7,18 @@ Läuft auf dem iPad im **MIDIWeb Browser** und am PC in Chrome/Edge.
 
 ## Was die App kann
 
-- **Heute:** Tagesübung (~15 Min.): Aufwärmen mit Fingerübung, fällige Wiederholungen (Spaced Repetition für
-  Lektionen und Lieder), schwache Noten, neue Lektion, Lied; Tage in Folge, Statistik
-- **Lernpfad:** 15 Kapitel – Grundlagen, Erste Töne, Rhythmus, Noten lesen, Beide Hände, Dynamik & Pedal,
-  Erste Stücke, Weiter geht’s, Technik, Vorzeichen, Neue Tonarten, Rhythmus 2, Noten lesen 2,
-  Akkorde 2 & Moll, Begleiten nach Akkordsymbolen
-- **Übungsmodi:** Wartemodus, Rhythmusmodus (Ton, Timing, Dynamik, Pedal, Legato/Staccato, Gleichmäßigkeit,
-  Crescendo), fallende Noten oder Notenschrift, Tempo 50–100 % und Tempo-Treppe, Vorspielen, Begleitmodus
-- **Liederbuch:** 15 gemeinfreie Lieder in Stufen, geführtes Lernen in 4 Schritten, Problemstellen je Takt,
-  wählbare Begleitmuster aus Akkordsymbolen, eigene MIDI-Dateien
-- **Training:** Notenlese-Trainer, Gehörbildung, Improvisieren, Aufnahmen, Metronom
-- **Benutzer:** bis zu 3 Personen mit eigenem Fortschritt
+- **Heute:** Tagesübung (~15 Min.): Aufwärmen, gezielte Übungen zu deinen Knackpunkten, fällige Wiederholungen
+  (Spaced Repetition für Lektionen und Lieder), schwache Noten, Blattspiel, neue Lektion, Lied; Familien-Wochenziel
+- **Lernpfad:** 17 Kapitel, 101 Lektionen – von den Grundlagen über Noten lesen, beide Hände, Dynamik & Pedal,
+  Technik, Vorzeichen und Tonarten bis Begleiten nach Akkordsymbolen, Blues/Pop/Jazz und Musiktheorie
+- **Übungsmodi:** Wartemodus (mit Zögern-Erkennung), Rhythmusmodus (Ton, Timing, Dynamik, Pedal,
+  Legato/Staccato, Gleichmäßigkeit, Crescendo), fallende Noten oder Notenschrift, Tempo 50–100 % und Tempo-Treppe
+- **Liederbuch:** 15 gemeinfreie Lieder in Stufen, geführtes Lernen, Problemtakte, Rhythmus-Varianten,
+  Auswendig-Modus, Transponieren, Begleitmuster, vierhändig, eigene Lieder (Editor) und MIDI-Dateien
+- **Training:** Notenlese-Trainer, Blattspiel, Gezielt üben, Gehörbildung, Improvisieren (auch Blues/Jazz),
+  Haltungs-Check (experimentell, Kamera), Bericht für die Lehrkraft, Aufnahmen, Metronom
+- **ES520:** Begleitung mit eigenem Klang auf MIDI-Kanal 2 (Multi-Timbral-Modus)
+- **Benutzer:** bis zu 3 Personen mit eigenem Fortschritt, Pausen-Erinnerung nach 20 Minuten
 
 ## Auf dem iPad öffnen
 
