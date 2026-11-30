@@ -28,13 +28,26 @@ export interface ChordInfo {
 }
 
 export function parseChord(symbol: string): ChordInfo {
-  const m = /^([A-H](?:is|es|s)?)(m)?(7)?$/.exec(symbol.trim());
+  const m = /^([A-H](?:is|es|s)?)(maj7|m7|m|7)?$/.exec(symbol.trim());
   if (!m || ROOTS[m[1]] === undefined) throw new Error(`Unbekanntes Akkordsymbol: ${symbol}`);
   const root = ROOTS[m[1]];
-  const minor = !!m[2];
+  const q = m[2] ?? '';
+  const minor = q === 'm' || q === 'm7';
   const pcs = [root, (root + (minor ? 3 : 4)) % 12, (root + 7) % 12];
-  if (m[3]) pcs.push((root + 10) % 12);
+  if (q === '7' || q === 'm7') pcs.push((root + 10) % 12);
+  if (q === 'maj7') pcs.push((root + 11) % 12);
   return { symbol, root, pcs, minor };
+}
+
+const SHARP_NAMES = ['C', 'Cis', 'D', 'Dis', 'E', 'F', 'Fis', 'G', 'Gis', 'A', 'B', 'H'];
+const FLAT_NAMES = ['C', 'Des', 'D', 'Es', 'E', 'F', 'Ges', 'G', 'As', 'A', 'B', 'H'];
+
+/** Akkordsymbol um Halbtöne verschieben (z. B. G7 +2 → A7). */
+export function transposeChord(symbol: string, semis: number, preferFlats = false): string {
+  const m = /^([A-H](?:is|es|s)?)(.*)$/.exec(symbol.trim());
+  if (!m || ROOTS[m[1]] === undefined) return symbol;
+  const pc = (((ROOTS[m[1]] + semis) % 12) + 12) % 12;
+  return (preferFlats ? FLAT_NAMES : SHARP_NAMES)[pc] + m[2];
 }
 
 /** Basston in der Lage F2–E3 (bequem für die linke Hand). */
@@ -128,7 +141,7 @@ export function chordTargets(spans: ChordSpan[], mode: 'bass' | 'akkord'): Rhyth
   const out: RhythmNote[] = [];
   for (const s of spans) {
     if (mode === 'bass') out.push({ note: null, pcs: [s.chord.root], beat: s.beat, duration: s.duration, hand: 'links' });
-    else s.chord.pcs.slice(0, 3).forEach((pc) => out.push({ note: null, pcs: [pc], beat: s.beat, duration: s.duration, hand: 'links' }));
+    else s.chord.pcs.forEach((pc) => out.push({ note: null, pcs: [pc], beat: s.beat, duration: s.duration, hand: 'links' }));
   }
   return out;
 }

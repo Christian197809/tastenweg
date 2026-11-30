@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { findSong, songs } from '../../content/songs';
 import { withPattern } from '../../content/leadSheet';
+import { transposedKey, transposeSong } from '../../content/transpose';
 import { PATTERNS, type Pattern } from '../../engine/accompaniment';
 import { midiToSong, MidiFileError, parseMidi } from '../../engine/midiFile';
 import { addImportedSong, deleteImportedSong, importedSongsStore } from '../../storage/importedSongs';
@@ -100,11 +101,14 @@ export function SongListPage() {
         <h2 class="section-title">Eigene Stücke</h2>
         <section class="glass card stack-v">
           <div class="t-body">
-            Importiere eine MIDI-Datei (.mid). Die App trennt die Hände (bei zwei Spuren nach Spur, sonst ab dem mittleren C),
+            Schreib eigene Lieder – Melodie und Akkorde, gern auch direkt am Klavier eingespielt. Oder importiere eine MIDI-Datei (.mid). Die App trennt die Hände (bei zwei Spuren nach Spur, sonst ab dem mittleren C),
             rundet auf Sechzehntel und übernimmt höchstens 64 Takte.
           </div>
           <div class="button-row">
-            <button class="btn btn-primary" onClick={() => fileRef.current?.click()}>
+            <a class="btn btn-primary" href="#/lied-editor">
+              Eigenes Lied schreiben
+            </a>
+            <button class="btn glass" onClick={() => fileRef.current?.click()}>
               MIDI-Datei importieren
             </button>
             <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden onChange={onFile} />
@@ -119,7 +123,7 @@ export function SongListPage() {
                       {s.title}
                     </a>
                     <div class="t-micro num">
-                      {Math.round(songLength(s) / s.beatsPerBar)} Takte · {s.bpm} BPM · {s.beatsPerBar}/4
+                      {s.source ? 'Eigenes Lied' : 'MIDI-Datei'} · {Math.round(songLength(s) / s.beatsPerBar)} Takte · {s.bpm} BPM · {s.beatsPerBar}/4
                     </div>
                   </div>
                   <a class="btn btn-sm glass" href={`#/lied/${s.id}`}>
@@ -149,7 +153,9 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
   const imported = useStore(importedSongsStore);
   const baseSong = findSong(id) ?? imported.find((x) => x.id === id);
   const [pattern, setPattern] = useState<Pattern | 'original'>('original');
-  const song = useMemo(() => (baseSong ? withPattern(baseSong, pattern) : undefined), [baseSong, pattern]);
+  const [semis, setSemis] = useState(0);
+  const song = useMemo(() => (baseSong ? transposeSong(withPattern(baseSong, pattern), semis) : undefined), [baseSong, pattern, semis]);
+  const keyInfo = transposedKey(baseSong?.key, semis);
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
   const stage = song ? (progress.songStage[song.id] ?? 0) : 0;
@@ -173,9 +179,10 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
   const pickup = song?.pickup ?? 0;
   const barCount = Math.ceil((total - pickup) / bpb);
 
+  const hasLeft = (song?.left.length ?? 0) > 0;
   const parts = useMemo(() => {
     if (!song) return null;
-    const p = songParts(song, hand, accompany, range?.from ?? 0, range?.to ?? Infinity);
+    const p = songParts(song, hasLeft ? hand : 'rechts', accompany, range?.from ?? 0, range?.to ?? Infinity);
     return {
       notes: applyVariant(p.notes, variant),
       accompaniment: variant === 'stopp' ? applyVariant(p.accompaniment, 'stopp') : p.accompaniment,
@@ -193,6 +200,7 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
             notes: parts.notes,
             view: view('C3', 'C5'),
             key: song.key,
+            preferFlats: keyInfo.preferFlats,
             pickup: !range || range.from === 0 ? pickup : 0,
           }
         : null,
@@ -263,8 +271,8 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
       <div class="control-row">
         <span class="t-caption">Hand</span>
         <div class="segmented glass" role="group" aria-label="Hand">
-          {HANDS.map((h) => (
-            <button key={h.id} aria-pressed={hand === h.id} onClick={() => setHand(h.id)}>
+          {HANDS.filter((h) => hasLeft || h.id === 'rechts').map((h) => (
+            <button key={h.id} aria-pressed={hand === h.id || !hasLeft} onClick={() => setHand(h.id)}>
               {h.label}
             </button>
           ))}
@@ -370,6 +378,26 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
           {memorize === 1 ? 'Jeder zweite Takt ist ausgeblendet.' : memorize === 2 ? 'Nur der erste Ton jedes Takts ist zu sehen.' : 'Alles aus dem Kopf – die Noten erscheinen erst, wenn du sie spielst.'}
         </div>
       )}
+      <div class="control-row">
+        <span class="t-caption">Tonart</span>
+        <div class="segmented glass" role="group" aria-label="Transponieren">
+          <button aria-label="Einen Halbton tiefer" disabled={semis <= -6} onClick={() => setSemis((x) => x - 1)}>
+            −
+          </button>
+          <button aria-pressed={semis === 0} onClick={() => setSemis(0)}>
+            {keyInfo.name}
+            {semis !== 0 ? ` (${semis > 0 ? '+' : '−'}${Math.abs(semis)})` : ''}
+          </button>
+          <button aria-label="Einen Halbton höher" disabled={semis >= 6} onClick={() => setSemis((x) => x + 1)}>
+            +
+          </button>
+        </div>
+        {baseSong?.source && (
+          <a class="btn btn-sm glass" href={`#/lied-editor/${baseSong!.id}`}>
+            Lied bearbeiten
+          </a>
+        )}
+      </div>
       {range && <div class="t-micro">{range.label}</div>}
       {ramp && <div class="t-micro">Tempo-Treppe: Nach jedem Durchgang mit mindestens 90 % wird es 10 % schneller, unter 70 % wieder langsamer.</div>}
     </div>
@@ -391,7 +419,8 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
       </div>
 
       <WakeHint show={wakeHeld === false} />
-      <section class="glass card stack-v">
+      {!hasLeft && <div class="banner banner-info"><span class="t-micro">Dieses Stück hat nur eine Melodie. Mit Akkorden im Lied-Editor bekommt es eine linke Hand.</span></div>}
+      <section class="glass card stack-v" style={{ display: hasLeft ? undefined : 'none' }}>
         <div class="card-head">
           <h2 class="t-headline">{stage >= STAGES.length ? 'Gelernt – zum Wiederholen' : 'Schritt für Schritt lernen'}</h2>
           {stage >= STAGES.length && <span class="chip chip-pos">gelernt</span>}
@@ -460,7 +489,7 @@ export function SongPage({ id, fromDaily = false }: { id: string; fromDaily?: bo
       )}
 
       <RhythmStep
-        key={`${key}:${tempo}:${variant}`}
+        key={`${key}:${tempo}:${variant}:${semis}:${pattern}`}
         memorize={memorize}
         step={step}
         accompaniment={parts.accompaniment}

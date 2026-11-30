@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { chordSpans, generateLeftHand, parseChordLine, type Pattern } from '../../engine/accompaniment';
-import { fitRatio, PENTATONIC } from '../../engine/ear';
+import { BLUES_SCALE, fitRatio, MAJOR_SCALE, PENTATONIC } from '../../engine/ear';
 import { recordingDuration, trimStart, type RecEvent } from '../../engine/recording';
 import { click, unlockMetronome } from '../../audio/metronome';
 import { playNote, prepareOutput, stopAll } from '../../audio/output';
@@ -23,14 +23,19 @@ interface Style {
   beatsPerBar: number;
   pattern: Pattern;
   tip: string;
+  /** Tonleiter, die immer passt. */
+  scale: number[];
+  scaleName: string;
 }
 
 const STYLES: Style[] = [
-  { id: 'ballade', label: 'Ballade', chords: 'C | Am | F | G', bpm: 72, beatsPerBar: 4, pattern: 'arpeggio', tip: 'Lange Töne, viel Raum – lass die Melodie atmen.' },
-  { id: 'pop', label: 'Pop', chords: 'C | G | Am | F', bpm: 92, beatsPerBar: 4, pattern: 'pop', tip: 'Kurze Motive spielen und wiederholen – das klingt sofort nach Lied.' },
-  { id: 'walzer', label: 'Walzer', chords: 'C | G | G | C | C | F | G | C', bpm: 108, beatsPerBar: 3, pattern: 'walzer', tip: 'Auf der Eins einsetzen, gern in Dreiergruppen denken.' },
+  { id: 'ballade', label: 'Ballade', chords: 'C | Am | F | G', bpm: 72, beatsPerBar: 4, pattern: 'arpeggio', tip: 'Lange Töne, viel Raum – lass die Melodie atmen.', scale: PENTATONIC, scaleName: 'Pentatonik (C D E G A)' },
+  { id: 'pop', label: 'Pop', chords: 'C | G | Am | F', bpm: 92, beatsPerBar: 4, pattern: 'pop', tip: 'Kurze Motive spielen und wiederholen – das klingt sofort nach Lied.', scale: PENTATONIC, scaleName: 'Pentatonik (C D E G A)' },
+  { id: 'walzer', label: 'Walzer', chords: 'C | G | G | C | C | F | G | C', bpm: 108, beatsPerBar: 3, pattern: 'walzer', tip: 'Auf der Eins einsetzen, gern in Dreiergruppen denken.', scale: PENTATONIC, scaleName: 'Pentatonik (C D E G A)' },
+  { id: 'blues', label: 'Blues', chords: 'C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7', bpm: 88, beatsPerBar: 4, pattern: 'pop', tip: 'Frage und Antwort: zwei Takte spielen, zwei Takte Pause. Das Fis zwischen F und G klingt „bluesig“.', scale: BLUES_SCALE, scaleName: 'Blues-Tonleiter (C Es F Fis G B)' },
+  { id: 'jazz', label: 'Jazz', chords: 'Dm7 | G7 | Cmaj7 | Cmaj7', bpm: 100, beatsPerBar: 4, pattern: 'akkord', tip: 'Die Akkordtöne als Ziel: Lauf auf einen Ton des nächsten Akkords zu.', scale: MAJOR_SCALE, scaleName: 'C-Dur-Tonleiter' },
 ];
-const REPEATS = 4;
+const repeatsFor = (bars: number) => Math.max(1, Math.round(16 / bars));
 
 export function ImprovisePage() {
   const settings = useStore(settingsStore);
@@ -50,6 +55,7 @@ export function ImprovisePage() {
   const bars = parseChordLine(style.chords);
   const spans = chordSpans(bars, style.beatsPerBar);
   const beatMs = 60000 / style.bpm;
+  const REPEATS = repeatsFor(bars.length);
   const totalBars = bars.length * REPEATS;
   useWakeLock(running);
   usePracticeTimer(running);
@@ -63,7 +69,7 @@ export function ImprovisePage() {
     timers.current = [];
     stopAll();
     setRunning(false);
-    setStats({ n: fitData.current.length, fit: fitRatio(fitData.current) });
+    setStats({ n: fitData.current.length, fit: fitRatio(fitData.current, style.scale) });
   };
 
   const start = async () => {
@@ -112,7 +118,7 @@ export function ImprovisePage() {
 
   const marked = new Set<number>();
   for (let k = 60; k <= 84; k++) {
-    const pcs = show === 'pentatonik' ? PENTATONIC : (chordNow?.pcs ?? []);
+    const pcs = show === 'pentatonik' ? style.scale : (chordNow?.pcs ?? []);
     if (pcs.includes(k % 12)) marked.add(k);
   }
 
@@ -142,7 +148,7 @@ export function ImprovisePage() {
           <span class="t-caption">Hilfe</span>
           <div class="segmented glass" role="group" aria-label="Passende Töne">
             <button aria-pressed={show === 'pentatonik'} onClick={() => setShow('pentatonik')}>
-              Pentatonik
+              Tonleiter
             </button>
             <button aria-pressed={show === 'akkord'} onClick={() => setShow('akkord')}>
               Akkordtöne
@@ -151,7 +157,7 @@ export function ImprovisePage() {
         </div>
         <div class="t-body">
           {show === 'pentatonik'
-            ? 'Die blauen Tasten (C D E G A) passen immer – damit klingt fast alles gut.'
+            ? `Blau: ${style.scaleName} – damit klingt fast alles gut.`
             : 'Blau sind die Töne des aktuellen Akkords – sie klingen am stabilsten.'}{' '}
           {style.tip}
         </div>

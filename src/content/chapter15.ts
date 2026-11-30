@@ -3,7 +3,7 @@ import { view, type Chapter, type Step } from './types';
 import { findSong } from './songs';
 
 /** Rhythmus-Schritt: nach Akkordsymbolen begleiten (Grundton oder ganzer Akkord in beliebiger Lage). */
-function symbolStep(instruction: string, line: string, mode: 'bass' | 'akkord', bpm: number, melodyFrom?: string): Step {
+export function symbolStep(instruction: string, line: string, mode: 'bass' | 'akkord', bpm: number, melodyFrom?: string): Step {
   const bars = parseChordLine(line);
   const song = melodyFrom ? findSong(melodyFrom) : undefined;
   return {

@@ -256,6 +256,8 @@ export interface Song {
   pickup?: number;
   /** Akkordsymbole je Takt, z. B. ["C", "G C", "F"] – für Begleitmuster und Begleiten nach Symbolen. */
   chords?: string[];
+  /** Eigene Lieder: der eingegebene Text (zum Bearbeiten im Editor). */
+  source?: { melody: string; chords: string; fingers: string };
 }
 
 export type HandChoice = 'rechts' | 'links' | 'beide';

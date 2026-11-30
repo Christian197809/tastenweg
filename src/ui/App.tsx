@@ -16,6 +16,7 @@ import { TrainingPage } from './pages/Training';
 import { EarPage } from './pages/Ear';
 import { ImprovisePage } from './pages/Improvise';
 import { SightReadingPage } from './pages/SightReading';
+import { SongEditorPage } from './pages/SongEditor';
 import { useStore } from '../storage/store';
 import { profilesStore } from '../storage/profiles';
 
@@ -31,6 +32,8 @@ function Page({ route: full }: { route: string }) {
   if (lesson) return <LessonPage id={lesson[1]} fromDaily={fromDaily} />;
   const song = /^\/lied\/([\w-]+)$/.exec(route);
   if (song) return <SongPage id={song[1]} fromDaily={fromDaily} />;
+  const edit = /^\/lied-editor(?:\/([\w-]+))?$/.exec(route);
+  if (edit) return <SongEditorPage id={edit[1]} key={edit[1] ?? 'neu'} />;
   const rec = /^\/aufnahme\/([\w-]+)$/.exec(route);
   if (rec) return <RecordingDetailPage id={rec[1]} />;
   switch (route) {

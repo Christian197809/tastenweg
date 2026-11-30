@@ -57,10 +57,14 @@ export function majorMinorQuestion(rand: () => number): ChordQuestion {
 
 /** C-Dur-Pentatonik: diese Töne passen zu C, Am, F (meist) und G – ideal zum Improvisieren. */
 export const PENTATONIC = [0, 2, 4, 7, 9];
+/** C-Blues-Tonleiter: C Es F Fis G B. */
+export const BLUES_SCALE = [0, 3, 5, 6, 7, 10];
+/** C-Dur-Tonleiter (für Jazz-Akkorde in C). */
+export const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
 
 /** Anteil „passender“ Töne: Pentatonik oder Töne des aktuellen Akkords. */
-export function fitRatio(played: { note: number; chordPcs: number[] }[]): number {
+export function fitRatio(played: { note: number; chordPcs: number[] }[], scale = PENTATONIC): number {
   if (!played.length) return 0;
-  const ok = played.filter((p) => PENTATONIC.includes(p.note % 12) || p.chordPcs.includes(p.note % 12)).length;
+  const ok = played.filter((p) => scale.includes(p.note % 12) || p.chordPcs.includes(p.note % 12)).length;
   return ok / played.length;
 }

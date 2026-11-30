@@ -45,7 +45,7 @@ export function Header({ route }: { route: string }) {
         <a href="#/lernpfad" aria-current={route.startsWith('/lernpfad') || route.startsWith('/lektion/') ? 'page' : undefined}>
           <IconMap /> <span class="nav-label">Lernpfad</span>
         </a>
-        <a href="#/lieder" aria-current={route.startsWith('/lieder') || route.startsWith('/lied/') ? 'page' : undefined}>
+        <a href="#/lieder" aria-current={route.startsWith('/lied') ? 'page' : undefined}>
           <IconBook /> <span class="nav-label">Lieder</span>
         </a>
         <a

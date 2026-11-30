@@ -49,3 +49,19 @@ describe('Akkordsymbole', () => {
     expect(t.every((x) => x.note === null && x.pcs!.length === 1)).toBe(true);
   });
 });
+
+import { transposeChord } from './accompaniment';
+
+describe('Septakkorde und Transponieren', () => {
+  it('kennt maj7 und m7', () => {
+    expect(parseChord('Cmaj7').pcs).toEqual([0, 4, 7, 11]);
+    expect(parseChord('Dm7')).toMatchObject({ minor: true, pcs: [2, 5, 9, 0] });
+  });
+  it('verschiebt Akkordsymbole', () => {
+    expect(transposeChord('G7', 2)).toBe('A7');
+    expect(transposeChord('C', -2, true)).toBe('B');
+    expect(transposeChord('Am', 3)).toBe('C' + 'm');
+    expect(transposeChord('F', 1)).toBe('Fis');
+    expect(transposeChord('F', 1, true)).toBe('Ges');
+  });
+});
