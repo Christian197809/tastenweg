@@ -30,6 +30,20 @@ Läuft auf dem iPad im **MIDIWeb Browser** und am PC in Chrome/Edge.
 Tipp: Über das Teilen-Menü kannst du die Seite als Lesezeichen speichern.
 Neue Versionen lädt die App von selbst; die Fußzeile zeigt, welcher Stand gerade läuft.
 
+## Abgleich zwischen iPad und PC (optional)
+
+Über einen **privaten GitHub-Gist** in deinem Konto:
+
+1. github.com → Profilbild → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** →
+   Generate new token. Unter *Account permissions* bei **Gists** „Read and write“ wählen, sonst nichts.
+2. In Tastenweg: **Einstellungen → Abgleich zwischen Geräten** → Token einfügen → *Verbinden*.
+3. Auf dem zweiten Gerät dasselbe Token eintragen – der Gist wird automatisch gefunden.
+
+Abgeglichen werden Benutzer, Fortschritt (Sterne, Bestwerte, Übungszeit – nichts geht verloren),
+persönliche Einstellungen und eigene Lieder. Aufnahmen und Geräte-Einstellungen (Klavier, Verzögerung)
+bleiben auf dem Gerät. Das Token wird nur lokal gespeichert und nur an api.github.com geschickt.
+Ein „geheimer“ Gist ist nicht öffentlich auffindbar, aber für jeden lesbar, der den Link kennt.
+
 ## Entwickeln (Mac)
 
 Node.js liegt im Projekt unter `.tools/node` (nicht im Git). Einmal pro Terminal-Fenster:

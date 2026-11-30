@@ -5,6 +5,7 @@ import { DEFAULT_CONTROL_KEYS, settingsStore, type ControlKeys, type SoundTarget
 import { defaultProgress, progressStore } from '../../storage/progress';
 import { applyBackup, BackupError, downloadBackup, parseBackup } from '../../storage/backup';
 import { activeProfile } from '../../storage/profiles';
+import { connect, disconnect, syncNow, syncStore } from '../../sync/sync';
 import { applyAccompSound, evenSequence, getSpeakerState, onSpeakerState, playNote, playSequence } from '../../audio/output';
 import { cancelCapture, captureNextKey } from '../../input/inputBus';
 import { IconPlay } from '../components/icons';
@@ -153,6 +154,8 @@ export function SettingsPage() {
             </a>
           </div>
         </section>
+
+        <SyncCard />
 
         <DataCard />
       </div>
@@ -330,6 +333,98 @@ function AccompSoundCard() {
           <div class="t-micro">Blättere mit − / + durch die Klänge und tippe „Testen“: erst die Begleitung (tief), dann die Melodie als Flügel.</div>
         </>
       )}
+    </section>
+  );
+}
+
+function SyncCard() {
+  const st = useStore(syncStore);
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<void>, ok: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await fn();
+      setMsg(ok);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Fehlgeschlagen.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section class="glass card stack-v">
+      <h2 class="t-headline">Abgleich zwischen Geräten</h2>
+      {st.token ? (
+        <>
+          <div class="row">
+            <div class="row-main">
+              <div class="t-label">Verbunden mit GitHub ({st.login})</div>
+              <div class="t-micro">
+                {st.lastSync ? `Zuletzt abgeglichen: ${new Date(st.lastSync).toLocaleString('de-DE')}` : 'Noch nicht abgeglichen'}
+                {st.gistId && st.login && (
+                  <>
+                    {' · '}
+                    <a href={`https://gist.github.com/${st.login}/${st.gistId}`} target="_blank" rel="noopener">
+                      privater Gist
+                    </a>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+          {st.lastError && <div class="banner banner-warn">{st.lastError}</div>}
+          <div class="button-row">
+            <button class="btn btn-primary" disabled={busy} onClick={() => void run(syncNow, 'Abgeglichen.')}>
+              {busy ? 'Gleiche ab …' : 'Jetzt abgleichen'}
+            </button>
+            <button
+              class="btn glass"
+              onClick={() => {
+                if (confirm('Abgleich auf diesem Gerät beenden? Das Token wird hier gelöscht, der Gist und alle Daten bleiben erhalten.')) disconnect();
+              }}
+            >
+              Trennen
+            </button>
+          </div>
+          <div class="t-micro">Abgeglichen wird automatisch beim Öffnen, alle 10 Minuten und beim Verlassen der App. Aufnahmen bleiben auf dem jeweiligen Gerät.</div>
+        </>
+      ) : (
+        <>
+          <div class="t-caption">
+            Fortschritt, Benutzer und eigene Lieder zwischen iPad und PC abgleichen – über einen privaten Gist in deinem GitHub-Konto. Das Token bleibt nur auf diesem Gerät.
+          </div>
+          <ol class="sync-steps t-body">
+            <li>
+              Auf github.com: Profilbild → <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</strong>.
+            </li>
+            <li>
+              Unter <strong>Permissions → Account permissions</strong> bei <strong>Gists</strong> „Read and write“ wählen (sonst nichts), dann erzeugen und kopieren.
+            </li>
+            <li>Token hier einfügen und „Verbinden“ tippen. Auf dem zweiten Gerät dasselbe Token verwenden – der Gist wird automatisch gefunden.</li>
+          </ol>
+          <form
+            class="inline-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                await connect(token);
+                setToken('');
+              }, 'Verbunden und abgeglichen.');
+            }}
+          >
+            <input class="field" type="password" autocomplete="off" placeholder="github_pat_…" value={token} aria-label="GitHub-Token" onInput={(e) => setToken((e.currentTarget as HTMLInputElement).value)} />
+            <button class="btn btn-primary" type="submit" disabled={busy || token.trim().length < 20}>
+              {busy ? 'Verbinde …' : 'Verbinden'}
+            </button>
+          </form>
+        </>
+      )}
+      {msg && <div class="t-micro">{msg}</div>}
     </section>
   );
 }

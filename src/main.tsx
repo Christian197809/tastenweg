@@ -6,6 +6,7 @@ import { App } from './ui/App';
 import { settingsStore } from './storage/settings';
 import { initProfiles } from './storage/profiles';
 import { importedSongsStore } from './storage/importedSongs';
+import { startAutoSync, startChangeTracking, syncStore } from './sync/sync';
 import { initMidi } from './midi';
 import { startInputBus } from './input/inputBus';
 
@@ -20,6 +21,9 @@ async function start() {
   // Benutzerprofile: lädt Fortschritt, Aufnahmen und persönliche Einstellungen des aktiven Profils
   await initProfiles();
   await importedSongsStore.load();
+  await syncStore.load();
+  startChangeTracking();
+  startAutoSync();
   void initMidi();
   startInputBus();
   render(<App />, document.getElementById('app')!);
